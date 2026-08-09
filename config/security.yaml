@@ -1,0 +1,10 @@
+# Loaded by CalendarExtension only when calendar.security.enabled is true.
+# The voter extends a Security component class, so it must not be registered in
+# applications that ship without SecurityBundle.
+services:
+    JeanSebastienChristophe\CalendarBundle\Security\CalendarEventVoter:
+        arguments:
+            $roles: '%calendar.security.roles%'
+            $adminRole: '%calendar.security.admin_role%'
+            $ownerOnly: '%calendar.security.owner_only%'
+        tags: ['security.voter']

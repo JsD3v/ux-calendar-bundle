@@ -4,6 +4,8 @@ namespace JeanSebastienChristophe\CalendarBundle\Controller;
 
 use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventInterface;
 use JeanSebastienChristophe\CalendarBundle\Form\EventType;
+use JeanSebastienChristophe\CalendarBundle\Security\CalendarPermissions;
+use JeanSebastienChristophe\CalendarBundle\Security\EventAccessChecker;
 use JeanSebastienChristophe\CalendarBundle\Service\CalendarViewBuilder;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -15,6 +17,7 @@ use Symfony\Component\Routing\Attribute\Route;
 class CalendarController extends AbstractController
 {
     private readonly CalendarViewBuilder $viewBuilder;
+    private readonly EventAccessChecker $accessChecker;
 
     /**
      * @param array{enabled: string[], default: string} $views
@@ -24,10 +27,14 @@ class CalendarController extends AbstractController
         private readonly string $eventClass,
         private readonly array $views = ['enabled' => ['month'], 'default' => 'month'],
         ?CalendarViewBuilder $viewBuilder = null,
+        ?EventAccessChecker $accessChecker = null,
     ) {
-        // The builder stays optional so the controller keeps its historical
-        // signature; the container always injects the shared service.
+        // Both collaborators stay optional so the controller keeps its
+        // historical signature; the container always injects the real services.
         $this->viewBuilder = $viewBuilder ?? new CalendarViewBuilder($entityManager, $eventClass, $views);
+        // A checker built without an authorization checker grants everything,
+        // which is the behaviour when calendar.security is left disabled.
+        $this->accessChecker = $accessChecker ?? new EventAccessChecker();
     }
 
     #[Route('', name: 'calendar_index', methods: ['GET'])]
@@ -40,6 +47,8 @@ class CalendarController extends AbstractController
     #[Route('/{year}/{month}', name: 'calendar_month', requirements: ['year' => '\d{4}', 'month' => '\d{2}'], methods: ['GET'])]
     public function month(string $year, string $month): Response
     {
+        $this->accessChecker->denyUnlessGranted(CalendarPermissions::VIEW);
+
         // The route enforces digits via requirements; cast here because a
         // zero-padded month like "05" is rejected by FILTER_VALIDATE_INT
         // when the argument is typed `int`.
@@ -59,6 +68,8 @@ class CalendarController extends AbstractController
     #[Route('/week/{date}', name: 'calendar_week', requirements: ['date' => '\d{4}-\d{2}-\d{2}'], methods: ['GET'])]
     public function week(string $date): Response
     {
+        $this->accessChecker->denyUnlessGranted(CalendarPermissions::VIEW);
+
         return $this->render(
             '@Calendar/calendar/index.html.twig',
             $this->buildFrameContext('week', $this->parseDate($date))
@@ -68,6 +79,8 @@ class CalendarController extends AbstractController
     #[Route('/day/{date}', name: 'calendar_day', requirements: ['date' => '\d{4}-\d{2}-\d{2}'], methods: ['GET'])]
     public function day(string $date): Response
     {
+        $this->accessChecker->denyUnlessGranted(CalendarPermissions::VIEW);
+
         return $this->render(
             '@Calendar/calendar/index.html.twig',
             $this->buildFrameContext('day', $this->parseDate($date))
@@ -77,6 +90,8 @@ class CalendarController extends AbstractController
     #[Route('/new', name: 'calendar_event_new', methods: ['GET', 'POST'])]
     public function new(Request $request): Response
     {
+        $this->accessChecker->denyUnlessGranted(CalendarPermissions::CREATE);
+
         $view = $this->normalizeView((string) $request->query->get('view', 'month'));
 
         // Créer une instance de l'entité configurée
@@ -133,6 +148,8 @@ class CalendarController extends AbstractController
     #[Route('/{id}/edit', name: 'calendar_event_edit', methods: ['GET', 'POST'])]
     public function edit(Request $request, CalendarEventInterface $event): Response
     {
+        $this->accessChecker->denyUnlessGranted(CalendarPermissions::EDIT, $event);
+
         $view = $this->normalizeView((string) $request->query->get('view', 'month'));
 
         $form = $this->createForm(EventType::class, $event);
@@ -164,6 +181,9 @@ class CalendarController extends AbstractController
     #[Route('/{id}/exclude/{date}', name: 'calendar_event_exclude_date', methods: ['POST'])]
     public function excludeDate(Request $request, CalendarEventInterface $event, string $date): Response
     {
+        // Removing an occurrence mutates the event: it is an edit.
+        $this->accessChecker->denyUnlessGranted(CalendarPermissions::EDIT, $event);
+
         // Valider le token CSRF
         if (!$this->isCsrfTokenValid('exclude' . $event->getId() . $date, $request->request->get('_token'))) {
             throw $this->createAccessDeniedException('Invalid CSRF token');
@@ -200,6 +220,8 @@ class CalendarController extends AbstractController
     #[Route('/{id}', name: 'calendar_event_delete', methods: ['POST', 'DELETE'])]
     public function delete(Request $request, CalendarEventInterface $event): Response
     {
+        $this->accessChecker->denyUnlessGranted(CalendarPermissions::DELETE, $event);
+
         // Support both DELETE and POST with _method=DELETE
         if ($this->isCsrfTokenValid('delete'.$event->getId(), $request->request->get('_token'))) {
             // Sauvegarder les données avant suppression (car l'ID sera perdu après flush)

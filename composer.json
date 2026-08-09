@@ -3,7 +3,14 @@
     "description": "A modern calendar bundle for Symfony 8 with Turbo and Stimulus, without FullCalendar",
     "type": "symfony-bundle",
     "license": "MIT",
-    "keywords": ["symfony", "calendar", "turbo", "stimulus", "hotwire", "event"],
+    "keywords": [
+        "symfony",
+        "calendar",
+        "turbo",
+        "stimulus",
+        "hotwire",
+        "event"
+    ],
     "authors": [
         {
             "name": "Jean-Sébastien Christophe",
@@ -31,12 +38,15 @@
         "phpstan/phpstan-doctrine": "^2.0",
         "phpstan/phpstan-symfony": "^2.0",
         "phpunit/phpunit": "^10.5",
+        "symfony/security-bundle": "^8.0",
+        "symfony/security-core": "^8.0",
         "symfony/ux-chartjs": "^2.0|^3.0",
         "symfony/yaml": "^8.0"
     },
     "suggest": {
         "easycorp/easyadmin-bundle": "For admin panel integration with CRUD controller and dashboard widgets (^4.0|^5.0)",
-        "symfony/ux-chartjs": "For displaying event statistics charts in the dashboard (^2.0|^3.0)"
+        "symfony/ux-chartjs": "For displaying event statistics charts in the dashboard (^2.0|^3.0)",
+        "symfony/security-bundle": "To enable authorization on the calendar actions via calendar.security (^8.0)"
     },
     "autoload": {
         "psr-4": {

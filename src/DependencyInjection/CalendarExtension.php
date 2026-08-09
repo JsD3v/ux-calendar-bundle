@@ -4,6 +4,7 @@ namespace JeanSebastienChristophe\CalendarBundle\DependencyInjection;
 
 use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventInterface;
 use JeanSebastienChristophe\CalendarBundle\Entity\Event;
+use JeanSebastienChristophe\CalendarBundle\Security\CalendarPermissions;
 use Symfony\Component\AssetMapper\AssetMapperInterface;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -127,6 +128,10 @@ class CalendarExtension extends Extension implements PrependExtensionInterface
         $container->setParameter('calendar.assets.include_cdn', $config['assets']['include_cdn']);
         $container->setParameter('calendar.views', $config['views']);
         $container->setParameter('calendar.features', $config['features']);
+        $container->setParameter('calendar.security.enabled', $config['security']['enabled']);
+        $container->setParameter('calendar.security.admin_role', $config['security']['admin_role']);
+        $container->setParameter('calendar.security.owner_only', $config['security']['owner_only']);
+        $container->setParameter('calendar.security.roles', $this->buildVoterRoles($config['security']['roles']));
 
         // Charger les services
         $loader = new YamlFileLoader(
@@ -134,6 +139,49 @@ class CalendarExtension extends Extension implements PrependExtensionInterface
             new FileLocator(__DIR__ . '/../../config')
         );
         $loader->load('services.yaml');
+
+        if ($config['security']['enabled']) {
+            $this->assertSecurityBundleIsAvailable($container);
+            $loader->load('security.yaml');
+        }
+    }
+
+    /**
+     * Maps the configured per-action roles onto the voter attributes, so the
+     * configuration stays readable (`roles.edit`) while the voter keeps
+     * working with the attribute constants it votes on.
+     *
+     * @param array<string, string|null> $roles
+     * @return array<string, string|null>
+     */
+    private function buildVoterRoles(array $roles): array
+    {
+        return [
+            CalendarPermissions::VIEW => $roles['view'] ?? null,
+            CalendarPermissions::CREATE => $roles['create'] ?? null,
+            CalendarPermissions::EDIT => $roles['edit'] ?? null,
+            CalendarPermissions::DELETE => $roles['delete'] ?? null,
+        ];
+    }
+
+    /**
+     * Enabling calendar.security without SecurityBundle would silently grant
+     * everything: the voter cannot be registered and EventAccessChecker has no
+     * authorization checker to delegate to. Fail loudly instead.
+     */
+    private function assertSecurityBundleIsAvailable(ContainerBuilder $container): void
+    {
+        $bundles = $container->hasParameter('kernel.bundles') ? $container->getParameter('kernel.bundles') : [];
+
+        if (\is_array($bundles) && isset($bundles['SecurityBundle'])) {
+            return;
+        }
+
+        throw new \LogicException(
+            "calendar.security.enabled is true but SecurityBundle is not registered.\n" .
+            "Install it with: composer require symfony/security-bundle\n" .
+            "Or set calendar.security.enabled to false to keep the calendar unauthorized."
+        );
     }
 
     /**

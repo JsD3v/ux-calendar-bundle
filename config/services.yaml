@@ -45,6 +45,13 @@ services:
             $eventClass: '%calendar.event_class%'
             $views: '%calendar.views%'
 
+    # Security. The authorization checker is optional so the bundle keeps
+    # working in applications without SecurityBundle.
+    JeanSebastienChristophe\CalendarBundle\Security\EventAccessChecker:
+        arguments:
+            $authorizationChecker: '@?security.authorization_checker'
+            $enabled: '%calendar.security.enabled%'
+
     JeanSebastienChristophe\CalendarBundle\Service\ThemeDetector:
         arguments:
             $assetMapper: '@Symfony\Component\AssetMapper\AssetMapperInterface'

@@ -3,6 +3,8 @@
 namespace JeanSebastienChristophe\CalendarBundle\Tests\DependencyInjection;
 
 use JeanSebastienChristophe\CalendarBundle\DependencyInjection\CalendarExtension;
+use JeanSebastienChristophe\CalendarBundle\Security\CalendarEventVoter;
+use JeanSebastienChristophe\CalendarBundle\Security\CalendarPermissions;
 use JeanSebastienChristophe\CalendarBundle\Tests\Fixtures\CustomEvent;
 use JeanSebastienChristophe\CalendarBundle\Tests\Fixtures\EventWithRequiredConstructor;
 use PHPUnit\Framework\TestCase;
@@ -253,6 +255,48 @@ class CalendarExtensionTest extends TestCase
             $this->assertStringContainsString('cache:clear', $message);
             $this->assertStringContainsString('importmap:install', $message);
         }
+    }
+
+    // --- Security wiring ----------------------------------------------------
+
+    public function testSecurityParametersDefaultToADisabledVoter(): void
+    {
+        $this->extension->load([], $this->container);
+
+        $this->assertFalse($this->container->getParameter('calendar.security.enabled'));
+        $this->assertFalse(
+            $this->container->hasDefinition(CalendarEventVoter::class),
+            'the voter must not be registered while security is disabled'
+        );
+    }
+
+    public function testEnablingSecurityRegistersTheVoter(): void
+    {
+        $this->container->setParameter('kernel.bundles', $this->container->getParameter('kernel.bundles') + [
+            'SecurityBundle' => 'Symfony\\Bundle\\SecurityBundle\\SecurityBundle',
+        ]);
+
+        $this->extension->load([['security' => ['enabled' => true, 'roles' => ['edit' => 'ROLE_EDITOR']]]], $this->container);
+
+        $this->assertTrue($this->container->getParameter('calendar.security.enabled'));
+        $this->assertTrue($this->container->hasDefinition(CalendarEventVoter::class));
+
+        // The readable per-action config is mapped onto the voter attributes.
+        $roles = $this->container->getParameter('calendar.security.roles');
+        $this->assertSame('ROLE_EDITOR', $roles[CalendarPermissions::EDIT]);
+        $this->assertNull($roles[CalendarPermissions::DELETE]);
+    }
+
+    /**
+     * Silently granting everything because SecurityBundle is missing would be
+     * the worst possible outcome for a security setting.
+     */
+    public function testEnablingSecurityWithoutSecurityBundleFails(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessageMatches('/SecurityBundle is not registered/');
+
+        $this->extension->load([['security' => ['enabled' => true]]], $this->container);
     }
 
     /**

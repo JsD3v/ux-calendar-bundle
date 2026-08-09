@@ -4,6 +4,11 @@ namespace JeanSebastienChristophe\CalendarBundle\Tests\Controller;
 
 use JeanSebastienChristophe\CalendarBundle\Controller\CalendarController;
 use JeanSebastienChristophe\CalendarBundle\Entity\Event;
+use JeanSebastienChristophe\CalendarBundle\Security\CalendarPermissions;
+use JeanSebastienChristophe\CalendarBundle\Security\EventAccessChecker;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -67,5 +72,72 @@ class CalendarControllerTest extends TestCase
             $this->assertSame('string', $type->getName(), $action . '() $date must be typed string');
             $this->assertSame('date', $parameter->getName());
         }
+    }
+
+    /**
+     * Every action must consult the access checker before doing anything else,
+     * so a denial cannot be bypassed by, say, a valid CSRF token.
+     *
+     * @return iterable<string, array{string, string, bool}>
+     */
+    public static function guardedActions(): iterable
+    {
+        yield 'month' => ['month', CalendarPermissions::VIEW, false];
+        yield 'week' => ['week', CalendarPermissions::VIEW, false];
+        yield 'day' => ['day', CalendarPermissions::VIEW, false];
+        yield 'new' => ['new', CalendarPermissions::CREATE, false];
+        yield 'edit' => ['edit', CalendarPermissions::EDIT, true];
+        yield 'excludeDate' => ['excludeDate', CalendarPermissions::EDIT, true];
+        yield 'delete' => ['delete', CalendarPermissions::DELETE, true];
+    }
+
+    /**
+     * @dataProvider guardedActions
+     */
+    public function testActionsAreDeniedWhenTheVoterRefuses(string $action, string $attribute, bool $needsEvent): void
+    {
+        $authorizationChecker = $this->createMock(AuthorizationCheckerInterface::class);
+        $authorizationChecker->method('isGranted')->willReturn(false);
+
+        $controller = new CalendarController(
+            $this->entityManager,
+            Event::class,
+            ['enabled' => ['month', 'week', 'day'], 'default' => 'month'],
+            null,
+            new EventAccessChecker($authorizationChecker, enabled: true)
+        );
+
+        $event = new Event();
+        $arguments = match ($action) {
+            'month' => ['2025', '01'],
+            'week', 'day' => ['2025-01-15'],
+            'new' => [new Request()],
+            'edit' => [new Request(), $event],
+            'excludeDate' => [new Request(), $event, '2025-01-15'],
+            'delete' => [new Request(), $event],
+        };
+
+        $this->expectException(AccessDeniedException::class);
+        $this->expectExceptionMessageMatches('/' . $attribute . '/');
+
+        $controller->{$action}(...$arguments);
+    }
+
+    public function testTheDefaultControllerNeverDeniesAccess(): void
+    {
+        // A calendar left unconfigured must behave exactly as before
+        // authorization existed: no access checker, no denial.
+        $denied = false;
+
+        try {
+            $this->controller->month('2025', '01');
+        } catch (AccessDeniedException $e) {
+            $denied = true;
+        } catch (\Throwable $e) {
+            // Rendering needs a container the unit test does not provide;
+            // reaching that point already proves the gate let the call through.
+        }
+
+        $this->assertFalse($denied, 'An unconfigured calendar must not deny access.');
     }
 }

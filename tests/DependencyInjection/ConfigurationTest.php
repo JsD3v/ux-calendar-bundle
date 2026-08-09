@@ -174,6 +174,54 @@ class ConfigurationTest extends TestCase
         $this->assertFalse($config['features']['colors']);
     }
 
+    // --- Security -----------------------------------------------------------
+
+    public function testSecurityIsDisabledByDefault(): void
+    {
+        $config = $this->processor->processConfiguration($this->configuration, []);
+
+        // Enabling authorization would change the behaviour of every existing
+        // application, so it must stay opt-in.
+        $this->assertFalse($config['security']['enabled']);
+        $this->assertSame('ROLE_ADMIN', $config['security']['admin_role']);
+        $this->assertTrue($config['security']['owner_only']);
+        $this->assertSame(
+            ['view' => null, 'create' => null, 'edit' => null, 'delete' => null],
+            $config['security']['roles']
+        );
+    }
+
+    public function testSecurityCanBeFullyConfigured(): void
+    {
+        $config = $this->processor->processConfiguration($this->configuration, [[
+            'security' => [
+                'enabled' => true,
+                'admin_role' => 'ROLE_SUPER_ADMIN',
+                'owner_only' => false,
+                'roles' => [
+                    'view' => 'ROLE_USER',
+                    'delete' => 'ROLE_CALENDAR_MANAGER',
+                ],
+            ],
+        ]]);
+
+        $this->assertTrue($config['security']['enabled']);
+        $this->assertSame('ROLE_SUPER_ADMIN', $config['security']['admin_role']);
+        $this->assertFalse($config['security']['owner_only']);
+        $this->assertSame('ROLE_USER', $config['security']['roles']['view']);
+        $this->assertSame('ROLE_CALENDAR_MANAGER', $config['security']['roles']['delete']);
+        $this->assertNull($config['security']['roles']['edit']);
+    }
+
+    public function testAdminRoleBypassCanBeDisabled(): void
+    {
+        $config = $this->processor->processConfiguration($this->configuration, [[
+            'security' => ['admin_role' => null],
+        ]]);
+
+        $this->assertNull($config['security']['admin_role']);
+    }
+
     public function testTreeBuilderHasCorrectRootName(): void
     {
         $treeBuilder = $this->configuration->getConfigTreeBuilder();
