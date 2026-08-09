@@ -7,7 +7,7 @@ namespace JeanSebastienChristophe\CalendarBundle\Contract;
  *
  * Implement it on your event repository to get an optimised single-query
  * fetch for an arbitrary date range. Repositories that only implement
- * {@see CalendarEventRepositoryInterface} keep working: the controller then
+ * {@see CalendarEventRepositoryInterface} keep working: the view builder then
  * falls back to {@see CalendarEventRepositoryInterface::findByMonth()}.
  */
 interface CalendarEventRangeRepositoryInterface

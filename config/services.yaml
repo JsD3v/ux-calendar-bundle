@@ -39,6 +39,12 @@ services:
             $eventClass: '%calendar.event_class%'
 
     # Services
+    JeanSebastienChristophe\CalendarBundle\Service\CalendarViewBuilder:
+        arguments:
+            $entityManager: '@doctrine.orm.entity_manager'
+            $eventClass: '%calendar.event_class%'
+            $views: '%calendar.views%'
+
     JeanSebastienChristophe\CalendarBundle\Service\ThemeDetector:
         arguments:
             $assetMapper: '@Symfony\Component\AssetMapper\AssetMapperInterface'

@@ -38,11 +38,9 @@
 
                         {# Liste des événements du jour #}
                         <div class="calendar-events" id="day-{{ cell.date|date('Y-m-d') }}">
+                            {# Excluded dates are already filtered out by CalendarViewBuilder. #}
                             {% for event in cell.events %}
-                                {# Ne pas afficher si cette date est exclue #}
-                                {% if not event.isExcludedDate(cell.date) %}
-                                    {% include '@Calendar/calendar/_event.html.twig' with {event: event, currentDate: cell.date, current_view: current_view|default('month')} %}
-                                {% endif %}
+                                {% include '@Calendar/calendar/_event.html.twig' with {event: event, currentDate: cell.date, current_view: current_view|default('month')} %}
                             {% endfor %}
                         </div>
                     </div>

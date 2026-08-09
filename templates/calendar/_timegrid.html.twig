@@ -22,10 +22,9 @@
         {% for col in day_columns %}
             <div class="ctg-allday-cell {{ col.is_today ? 'ctg-today' : '' }}">
                 <div class="calendar-events" id="day-{{ col.date|date('Y-m-d') }}-allday">
+                    {# Excluded dates are already filtered out by CalendarViewBuilder. #}
                     {% for event in col.all_day %}
-                        {% if not event.isExcludedDate(col.date) %}
-                            {% include '@Calendar/calendar/_event.html.twig' with {event: event, currentDate: col.date, current_view: current_view} %}
-                        {% endif %}
+                        {% include '@Calendar/calendar/_event.html.twig' with {event: event, currentDate: col.date, current_view: current_view} %}
                     {% endfor %}
                 </div>
             </div>
@@ -49,9 +48,7 @@
                         </a>
                         <div class="calendar-events" id="day-{{ col.date|date('Y-m-d') }}-{{ hour }}">
                             {% for event in col.hours[hour] %}
-                                {% if not event.isExcludedDate(col.date) %}
-                                    {% include '@Calendar/calendar/_event.html.twig' with {event: event, currentDate: col.date, current_view: current_view} %}
-                                {% endif %}
+                                {% include '@Calendar/calendar/_event.html.twig' with {event: event, currentDate: col.date, current_view: current_view} %}
                             {% endfor %}
                         </div>
                     </div>
