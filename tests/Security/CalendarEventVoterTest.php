@@ -17,9 +17,13 @@ class CalendarEventVoterTest extends TestCase
     /**
      * @param array<string, string|null> $roles
      */
-    private function voter(array $roles = [], ?string $adminRole = 'ROLE_ADMIN', bool $ownerOnly = true): CalendarEventVoter
-    {
-        return new CalendarEventVoter($roles, $adminRole, $ownerOnly);
+    private function voter(
+        array $roles = [],
+        ?string $adminRole = 'ROLE_ADMIN',
+        bool $ownerOnly = true,
+        bool $private = false,
+    ): CalendarEventVoter {
+        return new CalendarEventVoter($roles, $adminRole, $ownerOnly, $private);
     }
 
     private function token(?UserInterface $user): TokenInterface
@@ -192,6 +196,59 @@ class CalendarEventVoterTest extends TestCase
             VoterInterface::ACCESS_GRANTED,
             $this->vote($this->voter(), new TestUser('bob'), CalendarPermissions::EDIT, new Event()),
             'an entity that does not opt into ownership must stay editable'
+        );
+    }
+
+    // --- Private calendars --------------------------------------------------
+
+    /**
+     * By default a calendar is shared: ownership gates writing only. Under
+     * `private`, VIEW becomes owner-gated too, which is what turns it into a
+     * per-user calendar.
+     */
+    public function testPrivateModeGatesViewOnOwnership(): void
+    {
+        $event = (new OwnedEvent())->setOwner(new TestUser('alice'));
+        $bob = new TestUser('bob');
+
+        $this->assertSame(
+            VoterInterface::ACCESS_GRANTED,
+            $this->vote($this->voter(), $bob, CalendarPermissions::VIEW, $event),
+            'shared by default'
+        );
+
+        $this->assertSame(
+            VoterInterface::ACCESS_DENIED,
+            $this->vote($this->voter(private: true), $bob, CalendarPermissions::VIEW, $event)
+        );
+    }
+
+    public function testPrivateModeStillGrantsTheOwner(): void
+    {
+        $alice = new TestUser('alice');
+        $event = (new OwnedEvent())->setOwner($alice);
+
+        $this->assertSame(
+            VoterInterface::ACCESS_GRANTED,
+            $this->vote($this->voter(private: true), $alice, CalendarPermissions::VIEW, $event)
+        );
+    }
+
+    public function testPrivateModeLeavesTheCalendarPagesReachable(): void
+    {
+        // VIEW without a subject is the calendar page itself, not an event.
+        $this->assertSame(
+            VoterInterface::ACCESS_GRANTED,
+            $this->vote($this->voter(private: true), new TestUser('bob'), CalendarPermissions::VIEW)
+        );
+    }
+
+    public function testPrivateModeDoesNotAffectEntitiesWithoutAnOwner(): void
+    {
+        $this->assertSame(
+            VoterInterface::ACCESS_GRANTED,
+            $this->vote($this->voter(private: true), new TestUser('bob'), CalendarPermissions::VIEW, new Event()),
+            'an entity not opting into ownership stays shared'
         );
     }
 

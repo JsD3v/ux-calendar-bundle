@@ -1,0 +1,10 @@
+# Loaded by CalendarExtension when calendar.security.private is true.
+# Replaces the permissive filter, so every model only carries the events the
+# current user is granted CALENDAR_EVENT_VIEW on.
+services:
+    JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventFilterInterface:
+        alias: JeanSebastienChristophe\CalendarBundle\Security\VoterEventFilter
+
+    JeanSebastienChristophe\CalendarBundle\Security\VoterEventFilter:
+        arguments:
+            $authorizationChecker: '@security.authorization_checker'

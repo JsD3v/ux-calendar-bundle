@@ -17,6 +17,7 @@ A lightweight calendar bundle for Symfony 8, built on Turbo, Stimulus and AssetM
 ## Features
 
 - Month, week and day views with a built-in switcher and Turbo Streams updates
+- Shared or per-user calendars, with a configurable timezone
 - Week and day views rendered as an hourly grid (0:00–23:00 slots), plus an "all-day" row
 - Create, edit, delete and one-off date exclusion
 - Ready-to-use `Event` entity
@@ -52,6 +53,7 @@ The default route is `/events`. To use `/calendar` instead, create `config/packa
 ```yaml
 calendar:
     theme: bootstrap
+    timezone: Europe/Paris   # decides which day is "today"; defaults to PHP's
     assets:
         include_cdn: false
     route_prefix: /calendar
@@ -203,6 +205,13 @@ returned keys are `year`/`month`/`calendar_data`/`events` for a month,
 Navigation URLs (`nav`, `view_links`) are **not** part of the model: only a
 controller can generate them, and a headless front-end builds its own.
 
+> **Authorization lives at the HTTP boundary, not in the builder.** That is what
+> keeps the service reusable, but it means a controller of your own calling
+> `CalendarViewBuilder` directly enforces nothing. Inject `EventAccessChecker`
+> and call `denyUnlessGranted()` yourself, as the bundle's controllers do.
+> `calendar.security.private` is the exception: the per-event filter it installs
+> applies inside the builder, so it protects every consumer.
+
 ### JSON API
 
 The API routes are not part of `config/routes/calendar.yaml`, because upgrading
@@ -223,7 +232,9 @@ GET {prefix}/api/events?view=month&date=2025-01-15
 ```
 
 `view` falls back to the default view when absent or disabled; `date` defaults
-to today and answers `400` when it is not a valid `Y-m-d` date. Events are
+to today — resolved in `calendar.timezone`, not the server's — and answers `400`
+when it is not a valid `Y-m-d` date. The payload echoes the `timezone` it used,
+so a client can tell which day the `isToday` flags refer to. Events are
 listed once under `events` and referenced by id everywhere else, so a multi-day
 event is not repeated on each day it spans:
 
@@ -232,6 +243,7 @@ event is not repeated on each day it spans:
   "view": "month",
   "date": "2025-01-15",
   "enabledViews": ["month", "week", "day"],
+  "timezone": "Europe/Paris",
   "year": 2025,
   "month": 1,
   "weeks": [
@@ -422,6 +434,44 @@ passes the `view` role, which is what a shared team calendar needs. An event
 whose owner is `null` is editable by nobody (except `admin_role`). Entities that
 do not implement the interface are treated as shared and only subject to the
 role requirements.
+
+### Per-user calendars
+
+If each user should only *see* their own events, turn the calendar private:
+
+```yaml
+calendar:
+    security:
+        enabled: true
+        private: true
+```
+
+`VIEW` then becomes owner-gated as well, and every model — the Twig views, the
+JSON API, anything built on `CalendarViewBuilder` — is filtered through the
+voter, so events the user may not view never reach the response. Setting
+`private` without `enabled` raises an exception rather than filtering nothing.
+
+To filter on something other than ownership (a team, a tenant), implement
+`CalendarEventFilterInterface` and alias it:
+
+```yaml
+services:
+    JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventFilterInterface:
+        alias: App\Calendar\TeamEventFilter
+```
+
+**Known limitation.** The EasyAdmin dashboard widget computes its statistics as
+SQL aggregates, which cannot go through the filter: under `private` the listed
+events are filtered but the totals still count every event. Scope them in your
+own repository (`calendar.event_class`) if the numbers themselves are sensitive.
+
+### EasyAdmin
+
+Enabling `calendar.security` also applies the calendar attributes to the bundled
+`EventCrudController` (per-action permissions plus a per-entity `VIEW` check)
+and guards `CalendarDashboardWidget`, which reads the repository directly. Both
+stay permissive while `calendar.security` is disabled, since the attributes
+would otherwise match no voter and be denied.
 
 ## Custom entity
 

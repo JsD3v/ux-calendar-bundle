@@ -123,6 +123,7 @@ class CalendarExtension extends Extension implements PrependExtensionInterface
         // Stocker la configuration dans le container
         $container->setParameter('calendar.event_class', $config['event_class']);
         $container->setParameter('calendar.route_prefix', $config['route_prefix']);
+        $container->setParameter('calendar.timezone', $config['timezone']);
         $container->setParameter('calendar.theme', $config['theme']);
         $container->setParameter('calendar.assets', $config['assets']);
         $container->setParameter('calendar.assets.include_cdn', $config['assets']['include_cdn']);
@@ -132,6 +133,7 @@ class CalendarExtension extends Extension implements PrependExtensionInterface
         $container->setParameter('calendar.security.enabled', $config['security']['enabled']);
         $container->setParameter('calendar.security.admin_role', $config['security']['admin_role']);
         $container->setParameter('calendar.security.owner_only', $config['security']['owner_only']);
+        $container->setParameter('calendar.security.private', $config['security']['private']);
         $container->setParameter('calendar.security.roles', $this->buildVoterRoles($config['security']['roles']));
 
         // Charger les services
@@ -144,6 +146,15 @@ class CalendarExtension extends Extension implements PrependExtensionInterface
         if ($config['security']['enabled']) {
             $this->assertSecurityBundleIsAvailable($container);
             $loader->load('security.yaml');
+
+            if ($config['security']['private']) {
+                $loader->load('security_private.yaml');
+            }
+        } elseif ($config['security']['private']) {
+            throw new \LogicException(
+                'calendar.security.private requires calendar.security.enabled to be true; '
+                . 'without the voter there is nothing to filter events with.'
+            );
         }
     }
 

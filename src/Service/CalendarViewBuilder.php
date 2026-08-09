@@ -3,6 +3,7 @@
 namespace JeanSebastienChristophe\CalendarBundle\Service;
 
 use Doctrine\ORM\EntityManagerInterface;
+use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventFilterInterface;
 use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventInterface;
 use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventRangeRepositoryInterface;
 use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventRepositoryInterface;
@@ -19,14 +20,41 @@ use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventRepositoryInter
  */
 class CalendarViewBuilder
 {
+    private readonly \DateTimeZone $timezone;
+
     /**
      * @param array{enabled: string[], default: string} $views
+     * @param string|null $timezone the calendar's timezone, used to decide
+     *        which day is "today"; null keeps PHP's default
      */
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly string $eventClass,
         private readonly array $views = ['enabled' => ['month'], 'default' => 'month'],
+        private readonly ?CalendarEventFilterInterface $filter = null,
+        ?string $timezone = null,
     ) {
+        $this->timezone = new \DateTimeZone($timezone ?? date_default_timezone_get());
+    }
+
+    /**
+     * Today in the calendar's timezone.
+     *
+     * Computing it from the server default would mark the wrong cell for any
+     * consumer in another zone, which the JSON API makes easy to hit.
+     */
+    private function today(): string
+    {
+        return (new \DateTime('now', $this->timezone))->format('Y-m-d');
+    }
+
+    /**
+     * @param CalendarEventInterface[] $events
+     * @return CalendarEventInterface[]
+     */
+    private function visible(array $events): array
+    {
+        return $this->filter === null ? array_values($events) : $this->filter->filter($events);
     }
 
     /**
@@ -56,7 +84,7 @@ class CalendarViewBuilder
      */
     public function buildMonth(int $year, int $month): array
     {
-        $events = $this->eventRepository()->findByMonth($year, $month);
+        $events = $this->visible($this->eventRepository()->findByMonth($year, $month));
 
         return [
             'year' => $year,
@@ -156,7 +184,7 @@ class CalendarViewBuilder
         $repository = $this->eventRepository();
 
         if ($repository instanceof CalendarEventRangeRepositoryInterface) {
-            return $repository->findByDateRange($start, $end);
+            return $this->visible($repository->findByDateRange($start, $end));
         }
 
         // Fallback: aggregate the covered months then deduplicate by id.
@@ -173,7 +201,7 @@ class CalendarViewBuilder
             $cursor->modify('+1 month');
         }
 
-        return array_values($byId);
+        return $this->visible(array_values($byId));
     }
 
     /**
@@ -203,7 +231,7 @@ class CalendarViewBuilder
      */
     private function buildDayColumns(array $days, array $events): array
     {
-        $today = (new \DateTime())->format('Y-m-d');
+        $today = $this->today();
         $columns = [];
 
         foreach ($days as $day) {
@@ -266,7 +294,7 @@ class CalendarViewBuilder
 
         $grid = [];
         $currentDay = 1;
-        $today = (new \DateTime())->format('Y-m-d');
+        $today = $this->today();
 
         $totalCells = $startDayOfWeek - 1 + $daysInMonth;
         $weeks = (int) ceil($totalCells / 7);

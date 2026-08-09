@@ -3,6 +3,7 @@
 namespace JeanSebastienChristophe\CalendarBundle\Admin;
 
 use JeanSebastienChristophe\CalendarBundle\Entity\Event;
+use JeanSebastienChristophe\CalendarBundle\Security\CalendarPermissions;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Action;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Actions;
 use EasyCorp\Bundle\EasyAdminBundle\Config\Crud;
@@ -70,7 +71,7 @@ class EventCrudController extends AbstractCrudController
 
     public function configureCrud(Crud $crud): Crud
     {
-        return $crud
+        $crud = $crud
             ->setEntityLabelInSingular('Événement')
             ->setEntityLabelInPlural('Événements')
             ->setPageTitle('index', 'Gestion des événements')
@@ -82,6 +83,14 @@ class EventCrudController extends AbstractCrudController
             ->setPaginatorPageSize(20)
             ->showEntityActionsInlined()
             ->setHelp('index', 'Gérez vos événements depuis cette interface ou <a href="' . $this->generateUrl('calendar_index') . '" target="_blank">visualisez-les dans le calendrier</a>');
+
+        // Runs the voter on each entity, so the list and the detail page obey
+        // the same rules as the calendar itself.
+        if ($this->securityEnabled()) {
+            $crud = $crud->setEntityPermission(CalendarPermissions::VIEW);
+        }
+
+        return $crud;
     }
 
     public function configureFields(string $pageName): iterable
@@ -139,6 +148,19 @@ class EventCrudController extends AbstractCrudController
             ->setFormat('dd/MM/yyyy HH:mm');
     }
 
+    /**
+     * Whether calendar.security is on.
+     *
+     * Read from the container rather than injected: EasyAdmin instantiates CRUD
+     * controllers itself, and adding a constructor argument would break every
+     * application already registering this one.
+     */
+    private function securityEnabled(): bool
+    {
+        return $this->container->has('parameter_bag')
+            && $this->getParameter('calendar.security.enabled') === true;
+    }
+
     public function configureActions(Actions $actions): Actions
     {
         // Action to view event in the calendar UI
@@ -162,7 +184,7 @@ class EventCrudController extends AbstractCrudController
             ])
             ->setCssClass('text-info');
 
-        return $actions
+        $actions = $actions
             ->add(Crud::PAGE_INDEX, $viewInCalendar)
             ->add(Crud::PAGE_DETAIL, $viewInCalendar)
             ->add(Crud::PAGE_EDIT, $viewInCalendar)
@@ -170,6 +192,21 @@ class EventCrudController extends AbstractCrudController
             // ->add(Crud::PAGE_INDEX, $editInModal)
             ->reorder(Crud::PAGE_INDEX, [Action::DETAIL, Action::EDIT, 'viewInCalendar', Action::DELETE])
             ->reorder(Crud::PAGE_DETAIL, [Action::EDIT, 'viewInCalendar', Action::DELETE, Action::INDEX]);
+
+        // Without calendar.security the attributes match no voter, and the
+        // access decision manager would deny them: only enforce when the voter
+        // is actually registered.
+        if (!$this->securityEnabled()) {
+            return $actions;
+        }
+
+        return $actions->setPermissions([
+            Action::INDEX => CalendarPermissions::VIEW,
+            Action::DETAIL => CalendarPermissions::VIEW,
+            Action::NEW => CalendarPermissions::CREATE,
+            Action::EDIT => CalendarPermissions::EDIT,
+            Action::DELETE => CalendarPermissions::DELETE,
+        ]);
     }
 
     public function configureFilters(Filters $filters): Filters

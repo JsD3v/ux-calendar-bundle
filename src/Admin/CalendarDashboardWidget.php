@@ -2,19 +2,58 @@
 
 namespace JeanSebastienChristophe\CalendarBundle\Admin;
 
+use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventFilterInterface;
 use JeanSebastienChristophe\CalendarBundle\Repository\EventRepository;
+use JeanSebastienChristophe\CalendarBundle\Security\CalendarPermissions;
+use JeanSebastienChristophe\CalendarBundle\Security\EventAccessChecker;
 use Symfony\UX\Chartjs\Builder\ChartBuilderInterface;
 use Symfony\UX\Chartjs\Model\Chart;
 
 /**
- * Dashboard widget that provides calendar statistics and mini calendar view
+ * Dashboard widget that provides calendar statistics and mini calendar view.
+ *
+ * It reads events straight from the repository, so it enforces the calendar
+ * authorization itself: without the guard below, a dashboard reachable by a
+ * non-admin role would expose every event's title and schedule regardless of
+ * `calendar.security`.
+ *
+ * Caveat: the statistics counts are SQL aggregates and cannot go through the
+ * event filter. Under `calendar.security.private` they still count every event
+ * — the content is filtered, the totals are not. An application needing
+ * per-user aggregates should scope them in its own repository.
  */
 class CalendarDashboardWidget
 {
     public function __construct(
         private readonly EventRepository $eventRepository,
-        private readonly ?ChartBuilderInterface $chartBuilder = null
+        private readonly ?ChartBuilderInterface $chartBuilder = null,
+        private readonly ?EventAccessChecker $accessChecker = null,
+        private readonly ?CalendarEventFilterInterface $filter = null,
     ) {
+    }
+
+    /**
+     * Whether the current user may see the calendar at all. Permissive when no
+     * checker is wired, which is the behaviour without `calendar.security`.
+     */
+    private function mayView(): bool
+    {
+        return $this->accessChecker === null
+            || $this->accessChecker->isGranted(CalendarPermissions::VIEW);
+    }
+
+    /**
+     * @param mixed[] $events
+     * @return mixed[]
+     */
+    private function visible(array $events): array
+    {
+        if ($this->filter === null) {
+            return array_values($events);
+        }
+
+        /** @var \JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventInterface[] $events */
+        return $this->filter->filter($events);
     }
 
     /**
@@ -22,6 +61,15 @@ class CalendarDashboardWidget
      */
     public function getStatistics(): array
     {
+        if (!$this->mayView()) {
+            return [
+                'total_events' => 0,
+                'events_this_month' => 0,
+                'upcoming_events' => 0,
+                'events_today' => 0,
+            ];
+        }
+
         $now = new \DateTime();
         $startOfMonth = new \DateTime('first day of this month 00:00:00');
         $endOfMonth = new \DateTime('last day of this month 23:59:59');
@@ -30,7 +78,7 @@ class CalendarDashboardWidget
             'total_events' => $this->eventRepository->count([]),
             'events_this_month' => $this->countEventsInRange($startOfMonth, $endOfMonth),
             'upcoming_events' => $this->countUpcomingEvents(),
-            'events_today' => count($this->eventRepository->findByDay($now)),
+            'events_today' => count($this->visible($this->eventRepository->findByDay($now))),
         ];
     }
 
@@ -39,13 +87,17 @@ class CalendarDashboardWidget
      */
     public function getUpcomingEvents(int $limit = 5): array
     {
-        return $this->eventRepository->createQueryBuilder('e')
+        if (!$this->mayView()) {
+            return [];
+        }
+
+        return $this->visible($this->eventRepository->createQueryBuilder('e')
             ->where('e.startDate >= :now')
             ->setParameter('now', new \DateTime())
             ->orderBy('e.startDate', 'ASC')
             ->setMaxResults($limit)
             ->getQuery()
-            ->getResult();
+            ->getResult());
     }
 
     /**
@@ -53,11 +105,15 @@ class CalendarDashboardWidget
      */
     public function getRecentEvents(int $limit = 5): array
     {
-        return $this->eventRepository->createQueryBuilder('e')
+        if (!$this->mayView()) {
+            return [];
+        }
+
+        return $this->visible($this->eventRepository->createQueryBuilder('e')
             ->orderBy('e.createdAt', 'DESC')
             ->setMaxResults($limit)
             ->getQuery()
-            ->getResult();
+            ->getResult());
     }
 
     /**
@@ -68,7 +124,9 @@ class CalendarDashboardWidget
         $year = $year ?? (int) date('Y');
         $month = $month ?? (int) date('m');
 
-        $events = $this->eventRepository->findByMonth($year, $month);
+        $events = $this->mayView()
+            ? $this->visible($this->eventRepository->findByMonth($year, $month))
+            : [];
 
         return $this->buildCalendarGrid($year, $month, $events);
     }
@@ -131,7 +189,9 @@ class CalendarDashboardWidget
             $month = (int) $date->format('m');
             $label = $months[$month] . ' ' . $date->format('y');
 
-            $count = count($this->eventRepository->findByMonth($year, $month));
+            $count = $this->mayView()
+                ? count($this->visible($this->eventRepository->findByMonth($year, $month)))
+                : 0;
             $data[$label] = $count;
         }
 

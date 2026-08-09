@@ -32,12 +32,16 @@ use Symfony\Component\Routing\Attribute\Route;
 #[Route('%calendar.route_prefix%/api')]
 class CalendarApiController
 {
+    private readonly \DateTimeZone $timezone;
+
     public function __construct(
         private readonly CalendarViewBuilder $viewBuilder,
         private readonly CalendarEventNormalizerInterface $normalizer,
         private readonly EventAccessChecker $accessChecker,
         private readonly ApiCsrfValidator $csrf,
+        ?string $timezone = null,
     ) {
+        $this->timezone = new \DateTimeZone($timezone ?? date_default_timezone_get());
     }
 
     #[Route('/events', name: 'calendar_api_events', methods: ['GET'])]
@@ -60,6 +64,7 @@ class CalendarApiController
             'view' => $view,
             'date' => $date->format('Y-m-d'),
             'enabledViews' => $this->viewBuilder->enabledViews(),
+            'timezone' => $this->timezone->getName(),
             'events' => array_map(
                 fn (CalendarEventInterface $event) => $this->normalizer->normalize($event),
                 $model['events']
@@ -83,7 +88,8 @@ class CalendarApiController
     private function parseDate(string $date): ?\DateTime
     {
         if ($date === '') {
-            return new \DateTime('today');
+            // "Today" in the calendar's timezone, not the server's.
+            return new \DateTime('today', $this->timezone);
         }
 
         // "!" resets the time part to 00:00:00.

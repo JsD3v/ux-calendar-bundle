@@ -19,6 +19,7 @@ services:
         tags: ['controller.service_arguments']
         bind:
             $eventClass: '%calendar.event_class%'
+            $timezone: '%calendar.timezone%'
 
     # The CSRF token manager is optional: an application on a stateless
     # firewall sets calendar.api.csrf to false and needs no manager at all.
@@ -32,6 +33,16 @@ services:
 
     JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventNormalizerInterface:
         alias: JeanSebastienChristophe\CalendarBundle\Serializer\CalendarEventNormalizer
+
+    # EasyAdmin dashboard widget. Registered here so it actually receives the
+    # access checker: an application wiring it by hand would otherwise get the
+    # permissive defaults and enforce nothing.
+    JeanSebastienChristophe\CalendarBundle\Admin\CalendarDashboardWidget:
+        arguments:
+            $eventRepository: '@JeanSebastienChristophe\CalendarBundle\Repository\EventRepository'
+            $chartBuilder: '@?Symfony\UX\Chartjs\Builder\ChartBuilderInterface'
+            $accessChecker: '@JeanSebastienChristophe\CalendarBundle\Security\EventAccessChecker'
+            $filter: '@JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventFilterInterface'
 
     # Commands
     JeanSebastienChristophe\CalendarBundle\Command\:
@@ -66,6 +77,15 @@ services:
             $entityManager: '@doctrine.orm.entity_manager'
             $eventClass: '%calendar.event_class%'
             $views: '%calendar.views%'
+            $filter: '@JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventFilterInterface'
+            $timezone: '%calendar.timezone%'
+
+    # Shared calendar by default; calendar.security.private swaps in the
+    # voter-backed filter (see config/security_private.yaml).
+    JeanSebastienChristophe\CalendarBundle\Security\PermissiveEventFilter: ~
+
+    JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventFilterInterface:
+        alias: JeanSebastienChristophe\CalendarBundle\Security\PermissiveEventFilter
 
     # Security. The authorization checker is optional so the bundle keeps
     # working in applications without SecurityBundle.

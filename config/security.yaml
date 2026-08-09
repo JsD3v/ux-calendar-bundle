@@ -7,4 +7,5 @@ services:
             $roles: '%calendar.security.roles%'
             $adminRole: '%calendar.security.admin_role%'
             $ownerOnly: '%calendar.security.owner_only%'
+            $private: '%calendar.security.private%'
         tags: ['security.voter']

@@ -4,6 +4,7 @@ namespace JeanSebastienChristophe\CalendarBundle\Tests\Service;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
+use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventFilterInterface;
 use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventInterface;
 use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventRangeRepositoryInterface;
 use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventRepositoryInterface;
@@ -21,8 +22,12 @@ class CalendarViewBuilderTest extends TestCase
     /**
      * @param CalendarEventInterface[] $events
      */
-    private function builder(array $events = [], bool $withRangeSupport = true): CalendarViewBuilder
-    {
+    private function builder(
+        array $events = [],
+        bool $withRangeSupport = true,
+        ?CalendarEventFilterInterface $filter = null,
+        ?string $timezone = null,
+    ): CalendarViewBuilder {
         $class = $withRangeSupport ? InMemoryRangeEventRepository::class : InMemoryEventRepository::class;
 
         // EntityManagerInterface::getRepository() is typed EntityRepository, so
@@ -37,7 +42,9 @@ class CalendarViewBuilderTest extends TestCase
         return new CalendarViewBuilder(
             $entityManager,
             Event::class,
-            ['enabled' => ['month', 'week', 'day'], 'default' => 'month']
+            ['enabled' => ['month', 'week', 'day'], 'default' => 'month'],
+            $filter,
+            $timezone
         );
     }
 
@@ -243,6 +250,103 @@ class CalendarViewBuilderTest extends TestCase
         $this->assertSame([$event], $byDate['2025-01-14']['hours'][9]);
         $this->assertSame([], $byDate['2025-01-15']['hours'][0]);
         $this->assertSame([$event], $byDate['2025-01-16']['hours'][0]);
+    }
+
+    // --- Event filter (private calendars) -----------------------------------
+
+    public function testTheFilterNarrowsEveryView(): void
+    {
+        $mine = $this->event('Mien', '2025-01-15 10:00:00', '2025-01-15 11:00:00');
+        $theirs = $this->event('Autre', '2025-01-15 14:00:00', '2025-01-15 15:00:00');
+
+        // Stands in for the voter-backed filter.
+        $filter = new class($mine) implements CalendarEventFilterInterface {
+            public function __construct(private readonly Event $allowed)
+            {
+            }
+
+            public function filter(array $events): array
+            {
+                return array_values(array_filter($events, fn ($event) => $event === $this->allowed));
+            }
+        };
+
+        $builder = $this->builder([$mine, $theirs], filter: $filter);
+
+        $this->assertSame([$mine], $builder->buildMonth(2025, 1)['events']);
+        $this->assertSame([$mine], $builder->buildDay(new \DateTime('2025-01-15'))['events']);
+        $this->assertSame([$mine], $builder->buildWeek(new \DateTime('2025-01-15'))['events']);
+
+        // The grid must not reference the filtered-out event either.
+        $cell = $this->cellFor($builder->buildMonth(2025, 1)['calendar_data'], '2025-01-15');
+        $this->assertSame([$mine], $cell['events']);
+    }
+
+    public function testTheFilterAlsoAppliesToTheFindByMonthFallback(): void
+    {
+        $event = $this->event('Réunion', '2025-01-15 09:00:00', '2025-01-15 10:00:00');
+
+        $denyAll = new class implements CalendarEventFilterInterface {
+            public function filter(array $events): array
+            {
+                return [];
+            }
+        };
+
+        $model = $this->builder([$event], withRangeSupport: false, filter: $denyAll)
+            ->buildWeek(new \DateTime('2025-01-15'));
+
+        $this->assertSame([], $model['events'], 'the fallback path must be filtered too');
+    }
+
+    // --- Timezone -----------------------------------------------------------
+
+    /**
+     * Regression: "today" used to be computed from the server default, so a
+     * JSON consumer in another zone saw the wrong day highlighted.
+     *
+     * The two zones are 25 hours apart, so at any instant at least one of them
+     * is on a different calendar day than the test machine — an implementation
+     * reading the server default cannot pass both.
+     */
+    public function testTodayIsResolvedInTheConfiguredTimezone(): void
+    {
+        $zones = ['Pacific/Kiritimati', 'Pacific/Midway'];
+        $serverToday = (new \DateTime('today'))->format('Y-m-d');
+        $differed = false;
+
+        foreach ($zones as $zone) {
+            $there = new \DateTime('now', new \DateTimeZone($zone));
+            $expected = $there->format('Y-m-d');
+            $differed = $differed || $expected !== $serverToday;
+
+            $grid = $this->builder(timezone: $zone)
+                ->buildMonth((int) $there->format('Y'), (int) $there->format('m'))['calendar_data'];
+
+            $marked = [];
+            foreach ($grid as $week) {
+                foreach ($week as $cell) {
+                    if ($cell !== null && $cell['is_today']) {
+                        $marked[] = $cell['date']->format('Y-m-d');
+                    }
+                }
+            }
+
+            $this->assertSame([$expected], $marked, $zone);
+        }
+
+        $this->assertTrue($differed, 'the fixture must exercise a zone that differs from the server');
+    }
+
+    public function testDayColumnsUseTheConfiguredTimezoneForToday(): void
+    {
+        foreach (['Pacific/Kiritimati', 'Pacific/Midway'] as $zone) {
+            $there = new \DateTime('now', new \DateTimeZone($zone));
+
+            $column = $this->builder(timezone: $zone)->buildDay($there)['day_columns'][0];
+
+            $this->assertTrue($column['is_today'], $zone);
+        }
     }
 
     // --- View normalization -------------------------------------------------

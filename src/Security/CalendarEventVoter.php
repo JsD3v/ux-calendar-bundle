@@ -21,7 +21,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
  *  2. user holds `admin_role` -> allow, ownership is not checked;
  *  3. a role is configured for the attribute and the user lacks it -> deny;
  *  4. `owner_only` and the event implements {@see CalendarEventOwnerInterface}
- *     -> allow EDIT/DELETE to its owner only;
+ *     -> allow EDIT/DELETE (and VIEW under `private`) to its owner only;
  *  5. otherwise allow.
  *
  * @extends Voter<string, CalendarEventInterface|null>
@@ -33,14 +33,23 @@ class CalendarEventVoter extends Voter
      */
     private const OWNED_ATTRIBUTES = [CalendarPermissions::EDIT, CalendarPermissions::DELETE];
 
+    /** @var string[] */
+    private readonly array $ownedAttributes;
+
     /**
      * @param array<string, string|null> $roles attribute => required role
+     * @param bool $private make the calendar per-user by gating VIEW on
+     *        ownership too, instead of leaving it shared
      */
     public function __construct(
         private readonly array $roles = [],
         private readonly ?string $adminRole = 'ROLE_ADMIN',
         private readonly bool $ownerOnly = true,
+        bool $private = false,
     ) {
+        $this->ownedAttributes = $private
+            ? [...self::OWNED_ATTRIBUTES, CalendarPermissions::VIEW]
+            : self::OWNED_ATTRIBUTES;
     }
 
     protected function supports(string $attribute, mixed $subject): bool
@@ -80,7 +89,7 @@ class CalendarEventVoter extends Voter
 
         if (
             $this->ownerOnly
-            && \in_array($attribute, self::OWNED_ATTRIBUTES, true)
+            && \in_array($attribute, $this->ownedAttributes, true)
             && $subject instanceof CalendarEventOwnerInterface
         ) {
             return $this->isOwnedBy($subject, $user, $vote);

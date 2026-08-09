@@ -185,6 +185,7 @@ class ConfigurationTest extends TestCase
         $this->assertFalse($config['security']['enabled']);
         $this->assertSame('ROLE_ADMIN', $config['security']['admin_role']);
         $this->assertTrue($config['security']['owner_only']);
+        $this->assertFalse($config['security']['private'], 'a calendar is shared unless asked otherwise');
         $this->assertSame(
             ['view' => null, 'create' => null, 'edit' => null, 'delete' => null],
             $config['security']['roles']
@@ -220,6 +221,27 @@ class ConfigurationTest extends TestCase
         ]]);
 
         $this->assertNull($config['security']['admin_role']);
+    }
+
+    public function testTimezoneDefaultsToNull(): void
+    {
+        $config = $this->processor->processConfiguration($this->configuration, []);
+
+        $this->assertNull($config['timezone'], 'null keeps PHP\'s default');
+        $this->assertSame(
+            'Pacific/Auckland',
+            $this->processor->processConfiguration($this->configuration, [['timezone' => 'Pacific/Auckland']])['timezone']
+        );
+    }
+
+    public function testApiCsrfIsEnabledByDefault(): void
+    {
+        $config = $this->processor->processConfiguration($this->configuration, []);
+
+        $this->assertTrue($config['api']['csrf']);
+        $this->assertFalse(
+            $this->processor->processConfiguration($this->configuration, [['api' => ['csrf' => false]]])['api']['csrf']
+        );
     }
 
     public function testTreeBuilderHasCorrectRootName(): void

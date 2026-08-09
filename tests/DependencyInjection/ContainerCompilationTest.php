@@ -10,6 +10,7 @@ use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventNormalizerInter
 use JeanSebastienChristophe\CalendarBundle\Controller\CalendarController;
 use JeanSebastienChristophe\CalendarBundle\DependencyInjection\CalendarExtension;
 use JeanSebastienChristophe\CalendarBundle\Security\CalendarEventVoter;
+use JeanSebastienChristophe\CalendarBundle\Security\VoterEventFilter;
 use JeanSebastienChristophe\CalendarBundle\Security\EventAccessChecker;
 use JeanSebastienChristophe\CalendarBundle\Service\CalendarViewBuilder;
 use PHPUnit\Framework\TestCase;
@@ -115,6 +116,27 @@ class ContainerCompilationTest extends TestCase
         );
 
         $this->assertContains(CalendarEventVoter::class, $definitions);
+    }
+
+    /**
+     * Private mode replaces an alias and injects the authorization checker into
+     * the view builder's filter: exactly the kind of wiring a unit test misses.
+     */
+    public function testTheContainerCompilesInPrivateMode(): void
+    {
+        ['definitions' => $definitions] = $this->compile(
+            ['security' => ['enabled' => true, 'private' => true]],
+            withSecurityBundle: true
+        );
+
+        $this->assertContains(VoterEventFilter::class, $definitions);
+    }
+
+    public function testTheContainerCompilesWithACustomTimezone(): void
+    {
+        ['container' => $container] = $this->compile(['timezone' => 'Pacific/Auckland']);
+
+        $this->assertSame('Pacific/Auckland', $container->getParameter('calendar.timezone'));
     }
 
     /**

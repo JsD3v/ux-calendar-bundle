@@ -3,7 +3,10 @@
 namespace JeanSebastienChristophe\CalendarBundle\Tests\DependencyInjection;
 
 use JeanSebastienChristophe\CalendarBundle\DependencyInjection\CalendarExtension;
+use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventFilterInterface;
 use JeanSebastienChristophe\CalendarBundle\Security\CalendarEventVoter;
+use JeanSebastienChristophe\CalendarBundle\Security\PermissiveEventFilter;
+use JeanSebastienChristophe\CalendarBundle\Security\VoterEventFilter;
 use JeanSebastienChristophe\CalendarBundle\Security\CalendarPermissions;
 use JeanSebastienChristophe\CalendarBundle\Tests\Fixtures\CustomEvent;
 use JeanSebastienChristophe\CalendarBundle\Tests\Fixtures\EventWithRequiredConstructor;
@@ -297,6 +300,43 @@ class CalendarExtensionTest extends TestCase
         $this->expectExceptionMessageMatches('/SecurityBundle is not registered/');
 
         $this->extension->load([['security' => ['enabled' => true]]], $this->container);
+    }
+
+    public function testPrivateModeSwapsInTheVoterBackedFilter(): void
+    {
+        $this->container->setParameter('kernel.bundles', $this->container->getParameter('kernel.bundles') + [
+            'SecurityBundle' => 'Symfony\\Bundle\\SecurityBundle\\SecurityBundle',
+        ]);
+
+        $this->extension->load([['security' => ['enabled' => true, 'private' => true]]], $this->container);
+
+        $this->assertTrue($this->container->getParameter('calendar.security.private'));
+        $this->assertSame(
+            VoterEventFilter::class,
+            (string) $this->container->getAlias(CalendarEventFilterInterface::class)
+        );
+    }
+
+    public function testTheFilterIsPermissiveByDefault(): void
+    {
+        $this->extension->load([], $this->container);
+
+        $this->assertSame(
+            PermissiveEventFilter::class,
+            (string) $this->container->getAlias(CalendarEventFilterInterface::class)
+        );
+    }
+
+    /**
+     * Filtering events needs the voter; enabling private alone would silently
+     * do nothing.
+     */
+    public function testPrivateModeWithoutSecurityFails(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessageMatches('/requires calendar\.security\.enabled/');
+
+        $this->extension->load([['security' => ['private' => true]]], $this->container);
     }
 
     /**
