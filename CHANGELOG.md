@@ -1,0 +1,129 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.1.0] - 2026-08-09
+
+Headless calendar and opt-in authorization.
+
+Everything in this release is additive: no public method was removed or changed,
+and every new constructor argument is optional and defaults to the previous
+behaviour. **Upgrading from 1.0.x requires no change.**
+
+### Added
+
+#### Headless
+
+- `CalendarViewBuilder` holds the whole calendar model — month grid, week/day
+  columns, event lookup — with no dependency on HTTP, routing or Twig. Inject it
+  to render the calendar yourself. `build($view, $date)` dispatches on the view;
+  `buildMonth()`, `buildWeek()` and `buildDay()` are available directly.
+- Read endpoint `GET {prefix}/api/events?view=&date=`, returning the same model
+  the Twig views consume. Events are listed once under `events` and referenced by
+  id elsewhere, so a multi-day event is not repeated on each day it spans.
+- Write endpoints: `POST /api/events`, `PATCH`/`PUT /api/events/{id}`,
+  `DELETE /api/events/{id}`, plus `POST /api/events/{id}/exclusions` and
+  `DELETE /api/events/{id}/exclusions/{date}`. `PATCH` leaves omitted fields
+  untouched, `PUT` replaces the event. Validation failures answer `422` with the
+  offending field names.
+- Write payloads are submitted to the existing `EventType` rather than
+  deserialized separately, so an application that customized its form or its
+  `event_class` keeps the same fields and constraints in the API.
+- `CalendarEventNormalizerInterface` and its default implementation, so the JSON
+  payload can be decorated to expose your own fields.
+- `calendar.api.csrf` (default `true`): the write endpoints expect a single token
+  in the `X-CSRF-Token` header, handed out by the read endpoint under
+  `csrfToken`. Set it to `false` behind a stateless firewall, where CSRF does not
+  apply.
+
+  > The API routes are **not** part of `config/routes/calendar.yaml`. Import
+  > `@CalendarBundle/config/routes/api.yaml` to enable them: upgrading the bundle
+  > must never start publishing event data.
+
+#### Authorization
+
+- `calendar.security` (default `enabled: false`) and `CalendarEventVoter`,
+  enforcing `CALENDAR_EVENT_VIEW`, `CALENDAR_EVENT_CREATE`, `CALENDAR_EVENT_EDIT`
+  and `CALENDAR_EVENT_DELETE` across the Twig controllers and the JSON API.
+  Supports a required role per action and an `admin_role` bypass.
+- `CalendarEventOwnerInterface`: with `owner_only` (default `true`), an event
+  implementing it is editable and deletable by its owner only. Ownership gates
+  writing, so shared read-only calendars keep working.
+- `calendar.security.private` turns the calendar into a per-user one: `VIEW`
+  becomes owner-gated and a voter-backed `CalendarEventFilterInterface` removes
+  non-viewable events from every model — Twig, JSON, or your own controller.
+  Alias the interface to filter on something else, such as a team or a tenant.
+- `EventAccessChecker`, the single entry point the controllers use. It grants
+  everything while `calendar.security` is disabled, so the bundle still runs
+  without SecurityBundle installed.
+
+#### Other
+
+- `calendar.timezone`, deciding which day is "today". Defaults to PHP's.
+
+### Changed
+
+- The EasyAdmin `EventCrudController` and `CalendarDashboardWidget` now enforce
+  the calendar attributes when `calendar.security` is enabled. Both stay
+  permissive while it is disabled, since the attributes would otherwise match no
+  voter and lock the admin out.
+- `CalendarDashboardWidget` is registered as a service by the bundle, so it
+  actually receives the access checker. An application registering it by hand
+  would otherwise get the permissive defaults and enforce nothing.
+- `CalendarController` no longer builds the calendar itself; it delegates to
+  `CalendarViewBuilder` and keeps only what needs a router (`nav`, `view_links`).
+
+### Fixed
+
+- **Excluded dates were filtered in the Twig templates only**, so the "excluded"
+  state was a rendering artifact: any non-Twig consumer received occurrences the
+  user had explicitly removed. The filter now lives in the domain and applies to
+  every consumer.
+- **Editing, excluding a date from and deleting an event only verified a CSRF
+  token**, which proves the request came from the application, not that its
+  author may act on that event. Any authenticated user could delete anyone's
+  events by posting to `/{id}`. Fixed by `calendar.security`, which is opt-in —
+  enabling it silently would change behaviour for every existing application.
+- **The EasyAdmin dashboard widget queried the repository directly**, so a
+  dashboard reachable by a non-admin role exposed every event's title and
+  schedule whatever `calendar.security` said.
+- **"Today" was computed from the server timezone**, so a JSON client in another
+  zone saw the wrong day highlighted. `calendar.timezone` now drives it, and the
+  API payload reports the zone it used.
+
+### Security
+
+- Bumped `easycorp/easyadmin-bundle` in the lock file, which `composer audit`
+  flagged for a stored XSS advisory
+  ([GHSA-8559-gwj3-q37r](https://github.com/EasyCorp/EasyAdminBundle/security/advisories/GHSA-8559-gwj3-q37r),
+  affecting `>=5.0.0,<5.0.13`). Development dependency only.
+
+### Known limitations
+
+- The dashboard widget's statistics are SQL aggregates and cannot go through the
+  event filter: under `private`, the listed events are filtered but the totals
+  still count every event. Scope them in your own repository
+  (`calendar.event_class`) if the numbers themselves are sensitive.
+- `CalendarViewBuilder` enforces no authorization on its own — that lives at the
+  HTTP boundary, which is what keeps the service reusable. A controller of your
+  own must call `EventAccessChecker`. The `private` filter is the exception: it
+  applies inside the builder and protects every consumer.
+
+## Earlier releases
+
+Releases before 1.1.0 predate this file. Notable milestones, from the tags:
+
+- **1.0.5** (2026-07-21) — `data_class` wiring, Doctrine mapping and EasyAdmin
+  CRUD entity fixes.
+- **1.0.3** (2026-06-01) — requirements raised to Symfony 8 and PHP 8.4. This is
+  the last release with a breaking change; note that `EventType` now requires the
+  configured `calendar.event_class` to be passed explicitly.
+- **1.0.0** (2026-05-31) — custom entity and i18n fixes.
+
+See the [releases](https://github.com/JsD3v/ux-calendar-bundle/releases) for the
+full list.
+
+[1.1.0]: https://github.com/JsD3v/ux-calendar-bundle/compare/v1.0.5...v1.1.0

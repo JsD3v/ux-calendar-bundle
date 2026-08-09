@@ -630,6 +630,10 @@ See also:
 - [Advanced usage guide](docs/USAGE.md)
 - [SQL migration](docs/MIGRATION.md)
 
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
 ## Quality
 
 The repository does not version `vendor/`. Install the dependencies with Composer:
