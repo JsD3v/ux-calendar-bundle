@@ -11,6 +11,18 @@ services:
             $eventClass: '%calendar.event_class%'
             $views: '%calendar.views%'
 
+    # JSON API controllers. Registered unconditionally, but their routes are
+    # only loaded if the application imports config/routes/api.yaml.
+    JeanSebastienChristophe\CalendarBundle\Api\:
+        resource: '../src/Api/'
+        tags: ['controller.service_arguments']
+
+    # Serializer
+    JeanSebastienChristophe\CalendarBundle\Serializer\CalendarEventNormalizer: ~
+
+    JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventNormalizerInterface:
+        alias: JeanSebastienChristophe\CalendarBundle\Serializer\CalendarEventNormalizer
+
     # Commands
     JeanSebastienChristophe\CalendarBundle\Command\:
         resource: '../src/Command/'

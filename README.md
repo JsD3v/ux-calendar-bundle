@@ -22,6 +22,8 @@ A lightweight calendar bundle for Symfony 8, built on Turbo, Stimulus and AssetM
 - Ready-to-use `Event` entity
 - `CalendarEventInterface` and `CalendarEventRepositoryInterface` contracts for custom entities
 - `CalendarEventTrait` to reuse the common Doctrine mapping
+- Headless usage: the calendar model is built by a standalone service, with an optional read-only JSON API
+- Optional authorization (roles and per-owner restriction) through a dedicated voter
 - Bootstrap theme by default, with `default` and `tailwind` variants and optional automatic detection
 - Optional EasyAdmin CRUD, calendar field and dashboard widget
 
@@ -151,6 +153,177 @@ Then open `/events`, or `/calendar` if you configured `route_prefix: /calendar`.
 | GET, POST | `{prefix}/{id}/edit` | `calendar_event_edit` | Renders the form and updates the event |
 | POST | `{prefix}/{id}/exclude/{date}` | `calendar_event_exclude_date` | Excludes a date for an event |
 | POST, DELETE | `{prefix}/{id}` | `calendar_event_delete` | Deletes the event |
+
+The JSON API adds one more route, only if you import it (see [Headless usage](#headless-usage)):
+
+| Method | Route | Name | Description |
+|--------|-------|------|-------------|
+| GET | `{prefix}/api/events` | `calendar_api_events` | Returns the calendar model as JSON |
+
+## Headless usage
+
+The calendar model — the monthly grid, the week/day columns, the events of each
+day — is built by `CalendarViewBuilder`, a service that depends on neither HTTP,
+routing nor Twig. Excluded dates are filtered there, so every consumer sees the
+same calendar.
+
+### Using the service directly
+
+Inject it wherever you need a calendar, and render it however you want:
+
+```php
+use JeanSebastienChristophe\CalendarBundle\Service\CalendarViewBuilder;
+
+public function __construct(private readonly CalendarViewBuilder $calendar)
+{
+}
+
+public function dashboard(): Response
+{
+    $model = $this->calendar->build('week', new \DateTimeImmutable('today'));
+
+    // $model['day_columns'][0]['hours'][14] => the events starting at 14:00
+    // $model['events']                      => the flat list for the range
+
+    return $this->render('dashboard.html.twig', $model);
+}
+```
+
+`build()` dispatches on the (normalized) view; `buildMonth()`, `buildWeek()` and
+`buildDay()` are available when you already know which one you want. The
+returned keys are `year`/`month`/`calendar_data`/`events` for a month,
+`week_start`/`week_end`/`day_columns`/`events` for a week, and
+`day_columns`/`events` for a day.
+
+Navigation URLs (`nav`, `view_links`) are **not** part of the model: only a
+controller can generate them, and a headless front-end builds its own.
+
+### JSON API
+
+The API routes are not part of `config/routes/calendar.yaml`, because upgrading
+the bundle must never start publishing your events. Import them explicitly:
+
+```yaml
+# config/routes.yaml
+calendar_bundle_api:
+    resource: '@CalendarBundle/config/routes/api.yaml'
+```
+
+> **Warning.** Authorization is opt-in as well (see [Security](#security)).
+> Importing these routes without enabling `calendar.security` makes your events
+> readable by anyone who can reach the URL.
+
+```
+GET {prefix}/api/events?view=month&date=2025-01-15
+```
+
+`view` falls back to the default view when absent or disabled; `date` defaults
+to today and answers `400` when it is not a valid `Y-m-d` date. Events are
+listed once under `events` and referenced by id everywhere else, so a multi-day
+event is not repeated on each day it spans:
+
+```json
+{
+  "view": "month",
+  "date": "2025-01-15",
+  "enabledViews": ["month", "week", "day"],
+  "year": 2025,
+  "month": 1,
+  "weeks": [
+    [null, null, {"date": "2025-01-01", "day": 1, "isToday": false, "events": []}]
+  ],
+  "events": [
+    {
+      "id": 7,
+      "title": "Réunion",
+      "description": null,
+      "start": "2025-01-15T10:00:00+01:00",
+      "end": "2025-01-15T11:00:00+01:00",
+      "allDay": false,
+      "color": "#3788d8"
+    }
+  ]
+}
+```
+
+A week answers `range` plus `days[]`, each with `allDay` and `hours` (24 slots);
+a day answers a single-entry `days[]`.
+
+To expose your own fields, decorate the normalizer:
+
+```yaml
+services:
+    App\Calendar\MyEventNormalizer:
+        decorates: JeanSebastienChristophe\CalendarBundle\Serializer\CalendarEventNormalizer
+```
+
+## Security
+
+By default the calendar performs **no authorization**: any request carrying a
+valid CSRF token may create, edit or delete any event. This is the historical
+behaviour, kept as the default so upgrading the bundle does not lock existing
+applications out of their own calendar.
+
+Enable the checks explicitly:
+
+```yaml
+# config/packages/calendar.yaml
+calendar:
+    security:
+        enabled: true          # requires symfony/security-bundle
+        admin_role: ROLE_ADMIN # bypasses every check, including ownership; null to disable
+        owner_only: true       # restrict edit/delete to the event owner
+        roles:                 # role required per action, null for none
+            view: ~
+            create: ROLE_USER
+            edit: ROLE_USER
+            delete: ROLE_CALENDAR_MANAGER
+```
+
+Once enabled, an unauthenticated user is denied every action, and the
+`CALENDAR_EVENT_VIEW`, `CALENDAR_EVENT_CREATE`, `CALENDAR_EVENT_EDIT` and
+`CALENDAR_EVENT_DELETE` attributes are enforced by the bundle's controllers and
+by the JSON API. You can use them in your own code too:
+
+```twig
+{% if is_granted('CALENDAR_EVENT_EDIT', event) %}
+    <a href="{{ path('calendar_event_edit', {id: event.id}) }}">Edit</a>
+{% endif %}
+```
+
+Enabling `calendar.security` without SecurityBundle installed raises an
+exception at compile time, rather than silently granting everything.
+
+### Per-owner restriction
+
+With `owner_only: true`, an entity implementing `CalendarEventOwnerInterface`
+is only editable and deletable by its owner:
+
+```php
+use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventOwnerInterface;
+use JeanSebastienChristophe\CalendarBundle\Trait\CalendarEventTrait;
+use Symfony\Component\Security\Core\User\UserInterface;
+
+#[ORM\Entity]
+class Event implements CalendarEventInterface, CalendarEventOwnerInterface
+{
+    use CalendarEventTrait;
+
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    private ?User $owner = null;
+
+    public function getOwner(): ?UserInterface
+    {
+        return $this->owner;
+    }
+}
+```
+
+Ownership gates **writing only**: a calendar stays readable by everyone who
+passes the `view` role, which is what a shared team calendar needs. An event
+whose owner is `null` is editable by nobody (except `admin_role`). Entities that
+do not implement the interface are treated as shared and only subject to the
+role requirements.
 
 ## Custom entity
 
@@ -330,10 +503,10 @@ composer test
 ## Roadmap
 
 - Drag and drop to move events
-- Full recurring events
+- Full recurring events (`excludedDates` currently excludes occurrences of a recurrence the bundle does not implement yet)
 - iCal export
 - Event categories
-- REST API
+- Write endpoints for the JSON API
 
 ## Contributing
 

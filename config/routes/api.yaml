@@ -1,0 +1,12 @@
+# Read-only JSON calendar API. NOT imported by config/routes/calendar.yaml:
+# importing it publishes your events, so it must be an explicit decision.
+#
+#     calendar_bundle_api:
+#         resource: '@CalendarBundle/config/routes/api.yaml'
+#
+# Authorization is opt-in as well (calendar.security.enabled). Without it,
+# these routes are readable by anyone who can reach them.
+
+calendar_bundle_api:
+    resource: '@CalendarBundle/src/Api/'
+    type: attribute
