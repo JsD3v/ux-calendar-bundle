@@ -159,6 +159,11 @@ The JSON API adds one more route, only if you import it (see [Headless usage](#h
 | Method | Route | Name | Description |
 |--------|-------|------|-------------|
 | GET | `{prefix}/api/events` | `calendar_api_events` | Returns the calendar model as JSON |
+| POST | `{prefix}/api/events` | `calendar_api_event_create` | Creates an event |
+| PATCH, PUT | `{prefix}/api/events/{id}` | `calendar_api_event_update` | Updates an event |
+| DELETE | `{prefix}/api/events/{id}` | `calendar_api_event_delete` | Deletes an event |
+| POST | `{prefix}/api/events/{id}/exclusions` | `calendar_api_event_exclude` | Excludes one occurrence |
+| DELETE | `{prefix}/api/events/{id}/exclusions/{date}` | `calendar_api_event_include` | Restores an excluded occurrence |
 
 ## Headless usage
 
@@ -256,6 +261,99 @@ services:
     App\Calendar\MyEventNormalizer:
         decorates: JeanSebastienChristophe\CalendarBundle\Serializer\CalendarEventNormalizer
 ```
+
+### Writing through the API
+
+The write endpoints submit their payload to the same `EventType` the Twig UI
+uses, so an application that customized its form or its `event_class` gets the
+same fields and the same validation constraints here. Send the field names of
+the form:
+
+```js
+await fetch('/events/api/events', {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': csrfToken,       // see below
+    },
+    body: JSON.stringify({
+        title: 'Réunion',
+        startDate: '2025-01-15T10:00:00+01:00',
+        endDate: '2025-01-15T11:00:00+01:00',
+        allDay: false,
+        description: null,
+        color: '#ff0000',
+    }),
+});
+```
+
+Dates are accepted in the format the API emits (RFC 3339 with an offset), and
+also without an offset or with `Z`. What you read back can always be sent back.
+
+| Situation | Answer |
+|-----------|--------|
+| Created | `201` + the normalized event |
+| Updated | `200` + the normalized event |
+| Deleted | `204`, no body |
+| Body is not a JSON object | `400` |
+| Validation failed | `422` + `violations[]` |
+| Missing or invalid CSRF token | `403` |
+| Denied by the voter | `403` |
+
+`PATCH` leaves the fields you omit untouched; `PUT` replaces the event, so an
+omitted field is cleared. A validation failure lists the offending fields:
+
+```json
+{
+  "error": "Validation failed.",
+  "violations": [
+    {"field": "startDate", "message": "Please enter a valid date and time."}
+  ]
+}
+```
+
+### CSRF on the write endpoints
+
+The API uses one token sent in the `X-CSRF-Token` header, rather than the
+per-form hidden field of the Twig UI: a JSON client has no rendered form to read
+a token from. The read endpoint hands the current token out under `csrfToken`,
+so a front-end is self-sufficient — fetch the calendar, keep the token, send it
+back on writes.
+
+This matters only when a **session cookie** is what authenticates the request.
+An application whose API sits behind a stateless firewall (a bearer token in
+`Authorization`) is not exposed to CSRF and should turn it off:
+
+```yaml
+calendar:
+    api:
+        csrf: false
+```
+
+Left enabled without a CSRF token manager available, the bundle raises an
+exception rather than pretending to protect the endpoints.
+
+### Cross-origin front-ends
+
+The bundle sets no CORS header: doing so would fight with whatever your
+application already uses. If your front-end is served from another origin (a
+Vite dev server, say), configure it in your application, for example with
+`nelmio/cors-bundle`:
+
+```yaml
+nelmio_cors:
+    paths:
+        '^/events/api':
+            allow_origin: ['http://localhost:5173']
+            allow_headers: ['Content-Type', 'X-CSRF-Token']
+            allow_methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE']
+            allow_credentials: true
+```
+
+With cookie-based authentication, `allow_credentials: true` on the server and
+`credentials: 'include'` on the client are both required, and your session
+cookie needs `SameSite=None; Secure` to survive a cross-site request.
 
 ## Security
 
@@ -506,7 +604,6 @@ composer test
 - Full recurring events (`excludedDates` currently excludes occurrences of a recurrence the bundle does not implement yet)
 - iCal export
 - Event categories
-- Write endpoints for the JSON API
 
 ## Contributing
 

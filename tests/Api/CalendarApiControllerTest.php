@@ -3,6 +3,7 @@
 namespace JeanSebastienChristophe\CalendarBundle\Tests\Api;
 
 use Doctrine\ORM\EntityManagerInterface;
+use JeanSebastienChristophe\CalendarBundle\Api\ApiCsrfValidator;
 use JeanSebastienChristophe\CalendarBundle\Api\CalendarApiController;
 use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventInterface;
 use JeanSebastienChristophe\CalendarBundle\Entity\Event;
@@ -37,7 +38,8 @@ class CalendarApiControllerTest extends TestCase
                 ['enabled' => ['month', 'week', 'day'], 'default' => 'month']
             ),
             new CalendarEventNormalizer(),
-            $accessChecker ?? new EventAccessChecker()
+            $accessChecker ?? new EventAccessChecker(),
+            new ApiCsrfValidator(enabled: false)
         );
     }
 

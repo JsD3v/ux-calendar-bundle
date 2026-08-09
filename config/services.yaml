@@ -15,7 +15,17 @@ services:
     # only loaded if the application imports config/routes/api.yaml.
     JeanSebastienChristophe\CalendarBundle\Api\:
         resource: '../src/Api/'
+        exclude: '../src/Api/ApiCsrfValidator.php'
         tags: ['controller.service_arguments']
+        bind:
+            $eventClass: '%calendar.event_class%'
+
+    # The CSRF token manager is optional: an application on a stateless
+    # firewall sets calendar.api.csrf to false and needs no manager at all.
+    JeanSebastienChristophe\CalendarBundle\Api\ApiCsrfValidator:
+        arguments:
+            $tokenManager: '@?security.csrf.token_manager'
+            $enabled: '%calendar.api.csrf%'
 
     # Serializer
     JeanSebastienChristophe\CalendarBundle\Serializer\CalendarEventNormalizer: ~

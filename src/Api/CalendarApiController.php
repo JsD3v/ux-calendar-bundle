@@ -36,6 +36,7 @@ class CalendarApiController
         private readonly CalendarViewBuilder $viewBuilder,
         private readonly CalendarEventNormalizerInterface $normalizer,
         private readonly EventAccessChecker $accessChecker,
+        private readonly ApiCsrfValidator $csrf,
     ) {
     }
 
@@ -55,7 +56,7 @@ class CalendarApiController
 
         $model = $this->viewBuilder->build($view, $date);
 
-        return new JsonResponse([
+        $payload = [
             'view' => $view,
             'date' => $date->format('Y-m-d'),
             'enabledViews' => $this->viewBuilder->enabledViews(),
@@ -63,7 +64,15 @@ class CalendarApiController
                 fn (CalendarEventInterface $event) => $this->normalizer->normalize($event),
                 $model['events']
             ),
-        ] + $this->structure($view, $model));
+        ] + $this->structure($view, $model);
+
+        // Hand the write token out here: a JSON client has no rendered form to
+        // read one from. Absent when calendar.api.csrf is disabled.
+        if (($token = $this->csrf->currentToken()) !== null) {
+            $payload['csrfToken'] = $token;
+        }
+
+        return new JsonResponse($payload);
     }
 
     /**

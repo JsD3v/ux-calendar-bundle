@@ -3,7 +3,9 @@
 namespace JeanSebastienChristophe\CalendarBundle\Tests\DependencyInjection;
 
 use Doctrine\ORM\EntityManagerInterface;
+use JeanSebastienChristophe\CalendarBundle\Api\ApiCsrfValidator;
 use JeanSebastienChristophe\CalendarBundle\Api\CalendarApiController;
+use JeanSebastienChristophe\CalendarBundle\Api\CalendarEventApiController;
 use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventNormalizerInterface;
 use JeanSebastienChristophe\CalendarBundle\Controller\CalendarController;
 use JeanSebastienChristophe\CalendarBundle\DependencyInjection\CalendarExtension;
@@ -15,6 +17,7 @@ use Symfony\Component\AssetMapper\AssetMapperInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
 /**
  * Unit tests exercise the services directly, so a wiring mistake in
@@ -67,6 +70,11 @@ class ContainerCompilationTest extends TestCase
             );
         }
 
+        $container->setDefinition(
+            'security.csrf.token_manager',
+            (new Definition(CsrfTokenManagerInterface::class))->setSynthetic(true)
+        );
+
         (new CalendarExtension())->load([$config], $container);
 
         $definitions = array_keys($container->getDefinitions());
@@ -81,7 +89,14 @@ class ContainerCompilationTest extends TestCase
     {
         ['definitions' => $definitions] = $this->compile();
 
-        foreach ([CalendarController::class, CalendarViewBuilder::class, EventAccessChecker::class, CalendarApiController::class] as $service) {
+        foreach ([
+            CalendarController::class,
+            CalendarViewBuilder::class,
+            EventAccessChecker::class,
+            CalendarApiController::class,
+            CalendarEventApiController::class,
+            ApiCsrfValidator::class,
+        ] as $service) {
             $this->assertContains($service, $definitions);
         }
 
@@ -111,6 +126,18 @@ class ContainerCompilationTest extends TestCase
         ['aliases' => $aliases] = $this->compile();
 
         $this->assertContains(CalendarEventNormalizerInterface::class, $aliases);
+    }
+
+    /**
+     * The API CSRF validator refuses to be enabled without a token manager,
+     * which would mean protecting nothing. The default configuration enables
+     * it, so this also asserts the manager reference resolves.
+     */
+    public function testTheApiCsrfValidatorIsWiredByDefault(): void
+    {
+        ['definitions' => $definitions] = $this->compile();
+
+        $this->assertContains(ApiCsrfValidator::class, $definitions);
     }
 
     /**

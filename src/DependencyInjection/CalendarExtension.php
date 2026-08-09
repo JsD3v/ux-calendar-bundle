@@ -128,6 +128,7 @@ class CalendarExtension extends Extension implements PrependExtensionInterface
         $container->setParameter('calendar.assets.include_cdn', $config['assets']['include_cdn']);
         $container->setParameter('calendar.views', $config['views']);
         $container->setParameter('calendar.features', $config['features']);
+        $container->setParameter('calendar.api.csrf', $config['api']['csrf']);
         $container->setParameter('calendar.security.enabled', $config['security']['enabled']);
         $container->setParameter('calendar.security.admin_role', $config['security']['admin_role']);
         $container->setParameter('calendar.security.owner_only', $config['security']['owner_only']);
