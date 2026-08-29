@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-08-29
+
+### Fixed
+
+- `EventCrudController` no longer crashes the EasyAdmin index. `configureActions()`
+  reorders the index page as `[DETAIL, EDIT, viewInCalendar, DELETE]`, but
+  EasyAdmin's default index carries only `NEW`, `EDIT` and `DELETE` — reordering
+  an action that is not on the page throws `InvalidArgumentException`, so the
+  page died before rendering. The controller now adds `Action::DETAIL` to the
+  index itself.
+
+### Added
+
+- Tests for `EventValueResolver`, `EventCrudController` and `CalendarField`,
+  which had none, and for the `csrfToken` the read endpoint hands out — the one
+  behaviour the whole JSON write flow depends on and which no test covered.
+
 ## [1.1.0] - 2026-08-09
 
 Headless calendar and opt-in authorization.

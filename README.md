@@ -10,6 +10,7 @@ A lightweight calendar bundle for Symfony 8, built on Turbo, Stimulus and AssetM
 - PHP >= 8.4
 - Symfony FrameworkBundle, Form, Validator, TwigBundle, Console, Translation and AssetMapper `^8.0`
 - Symfony UX Turbo and Stimulus Bundle `^2.0|^3.0`
+- `twig/intl-extra` `^3.0`, for the localized date formatting
 - Doctrine ORM `^2.0|^3.0` and DoctrineBundle `^2.0|^3.0`
 - EasyAdmin `^4.0|^5.0`, optional, for the admin panel
 - Symfony UX ChartJS `^2.0|^3.0`, optional, for the dashboard charts
@@ -23,8 +24,8 @@ A lightweight calendar bundle for Symfony 8, built on Turbo, Stimulus and AssetM
 - Ready-to-use `Event` entity
 - `CalendarEventInterface` and `CalendarEventRepositoryInterface` contracts for custom entities
 - `CalendarEventTrait` to reuse the common Doctrine mapping
-- Headless usage: the calendar model is built by a standalone service, with an optional read-only JSON API
-- Optional authorization (roles and per-owner restriction) through a dedicated voter
+- Headless usage: the calendar model is built by a standalone service, with an optional JSON API for reading and writing
+- Optional authorization through a dedicated voter: roles, per-owner restriction and per-user (private) calendars
 - Bootstrap theme by default, with `default` and `tailwind` variants and optional automatic detection
 - Optional EasyAdmin CRUD, calendar field and dashboard widget
 
@@ -40,12 +41,12 @@ Register the bundle in `config/bundles.php`:
 JeanSebastienChristophe\CalendarBundle\CalendarBundle::class => ['all' => true],
 ```
 
-Declare the routes in `config/routes/calendar.yaml`:
+Declare the routes — the bundle ships no Flex recipe, so nothing is auto-loaded:
 
 ```yaml
+# config/routes.yaml
 calendar_bundle:
-    resource: '@CalendarBundle/src/Controller/'
-    type: attribute
+    resource: '@CalendarBundle/config/routes/calendar.yaml'
 ```
 
 The default route is `/events`. To use `/calendar` instead, create `config/packages/calendar.yaml`:
@@ -156,7 +157,7 @@ Then open `/events`, or `/calendar` if you configured `route_prefix: /calendar`.
 | POST | `{prefix}/{id}/exclude/{date}` | `calendar_event_exclude_date` | Excludes a date for an event |
 | POST, DELETE | `{prefix}/{id}` | `calendar_event_delete` | Deletes the event |
 
-The JSON API adds one more route, only if you import it (see [Headless usage](#headless-usage)):
+The JSON API adds these routes, only if you import it (see [Headless usage](#headless-usage)):
 
 | Method | Route | Name | Description |
 |--------|-------|------|-------------|
@@ -173,6 +174,38 @@ The calendar model — the monthly grid, the week/day columns, the events of eac
 day — is built by `CalendarViewBuilder`, a service that depends on neither HTTP,
 routing nor Twig. Excluded dates are filtered there, so every consumer sees the
 same calendar.
+
+```mermaid
+flowchart TD
+    DB[(calendar_events)]
+    REPO["Repository<br/>findByMonth<br/>findByDateRange"]
+    FILTER["CalendarEventFilterInterface<br/>only when security.private"]
+    BUILDER["CalendarViewBuilder<br/>the single source"]
+
+    TWIG["Bundled Twig views<br/>month, week, day"]
+    API["JSON API<br/>/api/events"]
+    OWN["Your own controller<br/>dashboard, export"]
+
+    GUARD1{{"EventAccessChecker"}}
+    GUARD2{{"EventAccessChecker"}}
+    GUARD3{{"you call it yourself"}}
+
+    DB --> REPO --> BUILDER
+    FILTER -.-> BUILDER
+    BUILDER --> GUARD1 --> TWIG
+    BUILDER --> GUARD2 --> API
+    BUILDER -.-> GUARD3 -.-> OWN
+
+    style BUILDER fill:#3788d8,stroke:#1b5e9e,color:#fff
+    style FILTER fill:#fff3cd,stroke:#c9a227,color:#000
+    style GUARD3 stroke-dasharray: 4 3
+```
+
+The two guards worth noticing are at different heights. `EventAccessChecker`
+sits **below** the builder, once per consumer — so it is the consumer that
+carries it, and the third branch is dashed because that one is yours to wire.
+The filter sits **above** the builder, so `security.private` is the only check
+none of the three can skip.
 
 ### Using the service directly
 
@@ -238,17 +271,16 @@ so a client can tell which day the `isToday` flags refer to. Events are
 listed once under `events` and referenced by id everywhere else, so a multi-day
 event is not repeated on each day it spans:
 
+Below is a real response, trimmed to two weeks of the grid. The calendar holds
+two events: a one-hour meeting on 15 January, and a three-day fair spanning the
+15th to the 17th.
+
 ```json
 {
   "view": "month",
   "date": "2025-01-15",
   "enabledViews": ["month", "week", "day"],
   "timezone": "Europe/Paris",
-  "year": 2025,
-  "month": 1,
-  "weeks": [
-    [null, null, {"date": "2025-01-01", "day": 1, "isToday": false, "events": []}]
-  ],
   "events": [
     {
       "id": 7,
@@ -258,13 +290,77 @@ event is not repeated on each day it spans:
       "end": "2025-01-15T11:00:00+01:00",
       "allDay": false,
       "color": "#3788d8"
+    },
+    {
+      "id": 8,
+      "title": "Salon",
+      "description": "Hall 3",
+      "start": "2025-01-15T00:00:00+01:00",
+      "end": "2025-01-17T23:59:59+01:00",
+      "allDay": true,
+      "color": "#e67e22"
+    }
+  ],
+  "year": 2025,
+  "month": 1,
+  "weeks": [
+    [null, null,
+      {"date": "2025-01-01", "day": 1, "isToday": false, "events": []},
+      {"date": "2025-01-02", "day": 2, "isToday": false, "events": []}
+    ],
+    [
+      {"date": "2025-01-13", "day": 13, "isToday": false, "events": []},
+      {"date": "2025-01-14", "day": 14, "isToday": false, "events": []},
+      {"date": "2025-01-15", "day": 15, "isToday": false, "events": [7, 8]},
+      {"date": "2025-01-16", "day": 16, "isToday": false, "events": [8]},
+      {"date": "2025-01-17", "day": 17, "isToday": false, "events": [8]}
+    ]
+  ],
+  "csrfToken": "a3f1c9e2b7d4"
+}
+```
+
+The event objects are exactly the seven fields `CalendarEventInterface`
+guarantees — `id`, `title`, `description`, `start`, `end`, `allDay`, `color` —
+and nothing else, unless you decorate the normalizer (see below).
+
+Note how event `8` appears in `weeks` on three separate days but only once in
+`events`: the grid holds **ids**, the flat list holds the objects. Leading and
+trailing cells of the grid are `null`, not empty objects, so a client can tell
+padding from a real day.
+
+`csrfToken` is the token the write endpoints expect back; it is absent when
+`calendar.api.csrf` is `false` (see [CSRF](#csrf-on-the-write-endpoints)).
+
+A week answers `days[]` (seven entries) plus `range`; a day answers a
+single-entry `days[]`. Each day carries `allDay` and `hours`, and both hold ids
+like the month grid does:
+
+```json
+{
+  "view": "week",
+  "range": {"start": "2025-01-13", "end": "2025-01-19"},
+  "days": [
+    {
+      "date": "2025-01-15",
+      "isToday": false,
+      "allDay": [8],
+      "hours": [[], [], [], [], [], [], [], [], [], [], [7], [], []]
     }
   ]
 }
 ```
 
-A week answers `range` plus `days[]`, each with `allDay` and `hours` (24 slots);
-a day answers a single-entry `days[]`.
+`hours` always has 24 slots, indexed `0`–`23`; the excerpt above is cut after
+the eleventh. The meeting starting at 10:00 sits in `hours[10]`, while the
+all-day fair sits in `allDay` rather than in any slot.
+
+> **The offset in `start`/`end` is the stored one, not `calendar.timezone`.**
+> The normalizer formats whatever `DateTime` the entity holds. `calendar.timezone`
+> decides which day is "today" and how a missing `date` parameter is resolved —
+> it does not convert the events. Keep your stored dates in one zone and the two
+> will agree; the payload echoes `timezone` so a client can tell which zone the
+> `isToday` flags refer to.
 
 To expose your own fields, decorate the normalizer:
 
@@ -308,10 +404,14 @@ also without an offset or with `Z`. What you read back can always be sent back.
 | Created | `201` + the normalized event |
 | Updated | `200` + the normalized event |
 | Deleted | `204`, no body |
-| Body is not a JSON object | `400` |
-| Validation failed | `422` + `violations[]` |
+| Body is malformed JSON, or decodes to a scalar | `400` |
+| Exclusion date is absent or not `YYYY-MM-DD` | `400` |
+| Validation failed, or the body carries unknown fields | `422` + `violations[]` |
 | Missing or invalid CSRF token | `403` |
 | Denied by the voter | `403` |
+
+An empty body is read as `{}`, which makes `PATCH` with no fields a no-op rather
+than an error.
 
 `PATCH` leaves the fields you omit untouched; `PUT` replaces the event, so an
 omitted field is cleared. A validation failure lists the offending fields:
@@ -329,11 +429,64 @@ omitted field is cleared. A validation failure lists the offending fields:
 
 The API uses one token sent in the `X-CSRF-Token` header, rather than the
 per-form hidden field of the Twig UI: a JSON client has no rendered form to read
-a token from. The read endpoint hands the current token out under `csrfToken`,
-so a front-end is self-sufficient — fetch the calendar, keep the token, send it
-back on writes.
+a token from. The token is issued by the **read** endpoint and verified on
+**every write** endpoint.
 
-This matters only when a **session cookie** is what authenticates the request.
+#### Which route does what
+
+| Route | CSRF |
+|-------|------|
+| `GET {prefix}/api/events` | **Issues** the token, under `csrfToken`. Never verifies one — a `GET` changes nothing |
+| `POST {prefix}/api/events` | **Verifies** the `X-CSRF-Token` header |
+| `PATCH`, `PUT {prefix}/api/events/{id}` | **Verifies** |
+| `DELETE {prefix}/api/events/{id}` | **Verifies** |
+| `POST {prefix}/api/events/{id}/exclusions` | **Verifies** |
+| `DELETE {prefix}/api/events/{id}/exclusions/{date}` | **Verifies** |
+
+The token is a standard Symfony CSRF token under the id `calendar_api`. It is
+tied to the session, so it stays valid for as long as the session that fetched
+it: a client fetches the calendar once, keeps the token, and reuses it on every
+subsequent write.
+
+#### The full round-trip
+
+```js
+// 1. Read the calendar. The response carries the token.
+const calendar = await (await fetch('/events/api/events?view=month&date=2025-01-15', {
+    credentials: 'include',
+})).json();
+
+const csrfToken = calendar.csrfToken;   // "a3f1c9e2b7d4" — absent if csrf is off
+
+// 2. Send it back on any write.
+const created = await fetch('/events/api/events', {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': csrfToken,
+    },
+    body: JSON.stringify({ title: 'Réunion', startDate: '2025-01-15T10:00:00+01:00' }),
+});
+// created.status === 201
+```
+
+Omit the header, or send a stale one, and the write answers `403`:
+
+```json
+{"error": "Invalid or missing \"X-CSRF-Token\" header."}
+```
+
+#### Order of the checks
+
+Authorization runs **before** CSRF on every write endpoint. A user the voter
+denies therefore gets a `403` from the voter whether or not a token was sent —
+CSRF is the second gate, not the first, and it never turns a denial into an
+acceptance.
+
+#### Turning it off
+
+CSRF matters only when a **session cookie** is what authenticates the request.
 An application whose API sits behind a stateless firewall (a bearer token in
 `Authorization`) is not exposed to CSRF and should turn it off:
 
@@ -343,8 +496,19 @@ calendar:
         csrf: false
 ```
 
-Left enabled without a CSRF token manager available, the bundle raises an
-exception rather than pretending to protect the endpoints.
+Disabled, the verification always passes and the read endpoint stops emitting
+the `csrfToken` key altogether — its absence is the signal, so a client can
+branch on it rather than being configured twice.
+
+Left *enabled* without a CSRF token manager available, the bundle raises a
+`LogicException` at construction rather than pretending to protect the
+endpoints. Enable one with `framework.csrf_protection: true` (which needs
+`symfony/security-csrf`), or set `calendar.api.csrf` to `false`.
+
+> The Twig UI is unaffected: it keeps its per-form hidden field. The API path
+> submits the same `EventType` with the form's own CSRF check disabled, because
+> it has already validated the header instead — one token contract per client
+> type, never two on the same request.
 
 ### Cross-origin front-ends
 
@@ -465,7 +629,7 @@ SQL aggregates, which cannot go through the filter: under `private` the listed
 events are filtered but the totals still count every event. Scope them in your
 own repository (`calendar.event_class`) if the numbers themselves are sensitive.
 
-### EasyAdmin
+### Authorization in EasyAdmin
 
 Enabling `calendar.security` also applies the calendar attributes to the bundled
 `EventCrudController` (per-action permissions plus a per-entity `VIEW` check)
@@ -654,6 +818,7 @@ composer test
 
 ## Roadmap
 
+- Dark mode and design presets stacked over the current themes
 - Drag and drop to move events
 - Full recurring events (`excludedDates` currently excludes occurrences of a recurrence the bundle does not implement yet)
 - iCal export
