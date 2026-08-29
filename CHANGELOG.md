@@ -63,7 +63,11 @@ would have been misleading.
 
 - A functional test suite (`tests/Functional/`) that boots a real Symfony
   kernel: the calendar pages, the Twig write path, the JSON API including the
-  CSRF round-trip over a session cookie, and the EasyAdmin integration.
+  CSRF round-trip over a session cookie, and the EasyAdmin CRUD configuration.
+  Rendering EasyAdmin's own pages is not covered: Twig compiles the attribute
+  spread in its layout to invalid PHP, which is fatal rather than a test
+  failure. That is an upstream Twig/EasyAdmin incompatibility this bundle does
+  not influence.
 
 ### Why this went unnoticed
 
