@@ -5,37 +5,76 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.0] - 2026-08-29
 
-Three defects that broke the bundle in a plain Symfony application. All were
-invisible to the unit tests and were found by the new functional suite, which
-boots a real kernel instead of mocking one.
+Three defects that made the bundle unusable in a plain Symfony application.
+
+**Every previously published version is affected — v0.1.0 through v1.1.1.** All
+three date from the initial commit. If you run this bundle, upgrade; there is no
+workaround for the second one short of adding the dependency yourself.
+
+This is released as a minor rather than a patch. The fixes themselves are
+bug fixes, but the release adds a required dependency, registers a Twig
+extension the bundle did not register before, and widens two public setter
+signatures. A patch release promises none of that changes, so calling it 1.1.2
+would have been misleading.
+
+### Who was affected
+
+| Defect | Affected |
+|--------|----------|
+| Calendar pages returned 500 | Every application **without** EasyAdmin installed |
+| Creating or editing an event crashed | Every application, unless `symfony/expression-language` happened to be installed |
+| Empty date returned 500 instead of a validation error | Every application |
 
 ### Fixed
 
 - **The calendar pages returned a 500 in any application without EasyAdmin.**
-  The templates use `format_datetime` and `format_date` from `twig/intl-extra`,
-  but that package ships the filters without registering them — in Symfony that
-  is TwigExtraBundle's job, and TwigExtraBundle only reached this repository as
-  a transitive dependency of EasyAdmin, which is `require-dev`. The bundle now
-  registers `IntlExtension` itself when TwigExtraBundle is absent, and steps
-  aside when it is present, since Twig refuses the same extension twice.
-- **Creating or editing any event crashed.** `CalendarEventTrait` carries an
-  `#[Assert\Expression]` constraint, whose constructor throws unless
+  The templates use `format_datetime` and `format_date` from `twig/intl-extra`.
+  That package ships the filters but registers nothing — in Symfony, registering
+  them is TwigExtraBundle's job. TwigExtraBundle was never a dependency of this
+  bundle; it only ever arrived transitively, through
+  `easycorp/easyadmin-bundle`, which is `require-dev`. So the filters resolved in
+  this repository and in applications using EasyAdmin, and nowhere else.
+  `IntlExtension` is now registered by the bundle when TwigExtraBundle is
+  absent, and left alone when it is present, since Twig refuses the same
+  extension class twice.
+- **Creating or editing any event crashed**, through the Twig form and through
+  the JSON API alike. `CalendarEventTrait` carries an `#[Assert\Expression]`
+  constraint, and that constraint's constructor throws a `LogicException` unless
   `symfony/expression-language` is installed. It was never declared as a
-  dependency and was absent from the vendor tree entirely. It is now in
-  `require`.
-- **Submitting a form with an empty date returned a 500 instead of a validation
-  error.** The form maps null onto the entity before validation runs, and the
-  trait's date setters were not nullable, so `NotNull` could never fire. The
-  trait's setters now accept null; `CalendarEventInterface` keeps its narrower
-  signature, so entities implementing it themselves are unaffected.
+  dependency, and was absent from this repository's own vendor tree. It is now
+  in `require`.
+- **Submitting a form with an empty date returned a 500** instead of a
+  validation error. The form component maps `null` onto the entity before
+  validation runs, and the trait's date setters were not nullable, so the
+  `#[Assert\NotNull]` constraint on those properties could never fire.
+
+### Changed
+
+- `symfony/expression-language` `^8.0` is now a required dependency. Composer
+  will install it on upgrade; no action is needed on your side.
+- `CalendarEventTrait::setStartDate()` and `setEndDate()` now accept `null`.
+  **`CalendarEventInterface` is unchanged** — PHP allows an implementation to
+  widen a parameter type, so entities that implement the interface directly,
+  without the trait, keep working untouched.
 
 ### Added
 
-- A functional test suite (`tests/Functional/`) booting a real Symfony kernel:
-  the calendar pages, the Twig write path, the JSON API including the CSRF
-  round-trip over a session cookie, and the EasyAdmin integration.
+- A functional test suite (`tests/Functional/`) that boots a real Symfony
+  kernel: the calendar pages, the Twig write path, the JSON API including the
+  CSRF round-trip over a session cookie, and the EasyAdmin integration.
+
+### Why this went unnoticed
+
+The suite had 276 tests and full CI, and none of it could see any of this. Every
+test mocked the layer below the class under test, so no test ever assembled a
+container, a router, Twig and Doctrine together — which is the only place these
+defects exist. The dependency problems were masked further by `require-dev`:
+EasyAdmin dragged in the very package whose absence broke everyone else.
+
+The functional suite added in this release exists so that this class of defect
+fails here rather than in your application.
 
 ## [1.1.1] - 2026-08-29
 
