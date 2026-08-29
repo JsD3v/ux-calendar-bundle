@@ -185,6 +185,10 @@ class EventCrudController extends AbstractCrudController
             ->setCssClass('text-info');
 
         $actions = $actions
+            // EasyAdmin's default index carries NEW, EDIT and DELETE only. The
+            // reorder below places DETAIL first, so it has to exist: without
+            // this line the index page throws before it ever renders.
+            ->add(Crud::PAGE_INDEX, Action::DETAIL)
             ->add(Crud::PAGE_INDEX, $viewInCalendar)
             ->add(Crud::PAGE_DETAIL, $viewInCalendar)
             ->add(Crud::PAGE_EDIT, $viewInCalendar)
