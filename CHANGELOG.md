@@ -5,6 +5,27 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-08-29
+
+**No runtime change.** `src/` and `composer.json` are byte-identical to 1.2.0;
+upgrading from it changes nothing in your application. This release exists so
+that the published version corresponds to a green build.
+
+### Fixed
+
+- CI was red on the 1.2.0 commit. The new functional suite rendered EasyAdmin's
+  own pages, and Twig compiles the attribute spread in its layout to
+  `escape(...$attrs, "html", null, true)` — a positional argument after
+  unpacking, which is invalid PHP. A compile error is fatal, so it killed the
+  test process instead of failing a test. Those tests have been removed; the
+  EasyAdmin coverage that matters here needs no rendering.
+
+### Changed
+
+- CI now also runs on tags (`v*`), not only on pushes to `main`. Until now no
+  released version had ever been built by CI in its own right — the checks only
+  ever ran against branch commits.
+
 ## [1.2.0] - 2026-08-29
 
 Three defects that made the bundle unusable in a plain Symfony application.

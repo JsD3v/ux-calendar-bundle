@@ -3,6 +3,9 @@ name: Tests
 on:
   push:
     branches: [main]
+    # Tags are what Packagist publishes, so they must be verified too:
+    # until this was added, no released version had ever been built by CI.
+    tags: ['v*']
   pull_request:
     branches: [main]
 
