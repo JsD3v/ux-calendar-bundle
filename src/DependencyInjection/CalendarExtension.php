@@ -8,6 +8,7 @@ use JeanSebastienChristophe\CalendarBundle\Security\CalendarPermissions;
 use Symfony\Component\AssetMapper\AssetMapperInterface;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Twig\Extra\Intl\IntlExtension;
 use Symfony\Component\DependencyInjection\Extension\Extension;
 use Symfony\Component\DependencyInjection\Extension\PrependExtensionInterface;
 use Symfony\Component\DependencyInjection\Loader\YamlFileLoader;
@@ -143,6 +144,8 @@ class CalendarExtension extends Extension implements PrependExtensionInterface
         );
         $loader->load('services.yaml');
 
+        $this->registerIntlExtensionIfNeeded($container);
+
         if ($config['security']['enabled']) {
             $this->assertSecurityBundleIsAvailable($container);
             $loader->load('security.yaml');
@@ -156,6 +159,41 @@ class CalendarExtension extends Extension implements PrependExtensionInterface
                 . 'without the voter there is nothing to filter events with.'
             );
         }
+    }
+
+    /**
+     * Makes the calendar templates' `format_datetime` / `format_date` filters
+     * work without the application having to install anything else.
+     *
+     * `twig/intl-extra` ships the filters but registers nothing: in a Symfony
+     * application that job belongs to TwigExtraBundle. That bundle is not a
+     * dependency of ours, so an application installing the calendar without it
+     * got an "Unknown format_datetime filter" 500 on every calendar page.
+     *
+     * Registering the extension unconditionally is not an option either: Twig
+     * refuses the same extension class twice, so we would break every
+     * application that does have TwigExtraBundle. Hence the check.
+     */
+    private function registerIntlExtensionIfNeeded(ContainerBuilder $container): void
+    {
+        if (!class_exists(IntlExtension::class)) {
+            return;
+        }
+
+        $bundles = $container->hasParameter('kernel.bundles')
+            ? $container->getParameter('kernel.bundles')
+            : [];
+
+        if (\is_array($bundles) && isset($bundles['TwigExtraBundle'])) {
+            return;
+        }
+
+        if ($container->has(IntlExtension::class)) {
+            return;
+        }
+
+        $container->register(IntlExtension::class, IntlExtension::class)
+            ->addTag('twig.extension');
     }
 
     /**

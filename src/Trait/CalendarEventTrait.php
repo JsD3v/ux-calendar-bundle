@@ -13,6 +13,17 @@ trait CalendarEventTrait
     #[Assert\Length(max: 255)]
     private ?string $title = null;
 
+    /**
+     * Nullable on the way in, on purpose.
+     *
+     * A form submitted with the date left empty maps null onto the entity
+     * *before* validation runs. A non-nullable setter turns that into a 500,
+     * and the NotNull constraint below can then never fire. Widening the
+     * parameter — which PHP allows an implementation to do — lets null land on
+     * the property so the constraint reports it as the validation error it is.
+     * CalendarEventInterface keeps the narrower signature, so entities that
+     * implement it themselves are unaffected.
+     */
     #[ORM\Column(type: Types::DATETIME_MUTABLE)]
     #[Assert\NotNull(message: 'calendar.validation.start_date_required')]
     private ?\DateTimeInterface $startDate = null;
@@ -63,7 +74,7 @@ trait CalendarEventTrait
         return $this->startDate;
     }
 
-    public function setStartDate(\DateTimeInterface $startDate): static
+    public function setStartDate(?\DateTimeInterface $startDate): static
     {
         $this->startDate = $startDate;
         return $this;
@@ -74,7 +85,7 @@ trait CalendarEventTrait
         return $this->endDate;
     }
 
-    public function setEndDate(\DateTimeInterface $endDate): static
+    public function setEndDate(?\DateTimeInterface $endDate): static
     {
         $this->endDate = $endDate;
         return $this;
