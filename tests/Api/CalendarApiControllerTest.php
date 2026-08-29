@@ -17,14 +17,19 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Security\Csrf\CsrfToken;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
 class CalendarApiControllerTest extends TestCase
 {
     /**
      * @param CalendarEventInterface[] $events
      */
-    private function controller(array $events = [], ?EventAccessChecker $accessChecker = null): CalendarApiController
-    {
+    private function controller(
+        array $events = [],
+        ?EventAccessChecker $accessChecker = null,
+        ?ApiCsrfValidator $csrf = null,
+    ): CalendarApiController {
         $repository = (new \ReflectionClass(InMemoryRangeEventRepository::class))->newInstanceWithoutConstructor();
         $repository->setEvents($events);
 
@@ -39,7 +44,7 @@ class CalendarApiControllerTest extends TestCase
             ),
             new CalendarEventNormalizer(),
             $accessChecker ?? new EventAccessChecker(),
-            new ApiCsrfValidator(enabled: false)
+            $csrf ?? new ApiCsrfValidator(enabled: false)
         );
     }
 
@@ -225,6 +230,42 @@ class CalendarApiControllerTest extends TestCase
     }
 
     // --- Authorization ------------------------------------------------------
+
+    // --- CSRF ---------------------------------------------------------------
+
+    /**
+     * The write endpoints expect a token no JSON client can obtain anywhere
+     * else: the read endpoint is the only place it is handed out. Without this,
+     * the whole write flow is undocumentable and unusable.
+     */
+    public function testTheReadPayloadCarriesTheWriteToken(): void
+    {
+        $manager = $this->createMock(CsrfTokenManagerInterface::class);
+        $manager->method('getToken')
+            ->with(ApiCsrfValidator::TOKEN_ID)
+            ->willReturn(new CsrfToken(ApiCsrfValidator::TOKEN_ID, 'a3f1c9e2b7d4'));
+
+        $payload = $this->json(
+            $this->controller(csrf: new ApiCsrfValidator($manager, enabled: true))
+                ->events($this->request(['view' => 'month', 'date' => '2025-01-15']))
+        );
+
+        $this->assertSame('a3f1c9e2b7d4', $payload['csrfToken']);
+    }
+
+    /**
+     * Disabled, the key is absent rather than null: a client branches on its
+     * presence instead of being configured twice.
+     */
+    public function testTheTokenIsAbsentFromThePayloadWhenCsrfIsDisabled(): void
+    {
+        $payload = $this->json(
+            $this->controller(csrf: new ApiCsrfValidator(enabled: false))
+                ->events($this->request(['view' => 'month', 'date' => '2025-01-15']))
+        );
+
+        $this->assertArrayNotHasKey('csrfToken', $payload);
+    }
 
     public function testTheEndpointIsGuardedByTheAccessChecker(): void
     {
