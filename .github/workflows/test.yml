@@ -8,6 +8,12 @@ on:
     tags: ['v*']
   pull_request:
     branches: [main]
+  # Dependencies move without us: catch a break or an advisory between commits.
+  schedule:
+    - cron: '0 5 * * 1'
+
+permissions:
+  contents: read
 
 jobs:
   phpunit:
@@ -32,7 +38,39 @@ jobs:
               symfony/yaml:^8.0
               symfony/ux-chartjs:^3.0
               easycorp/easyadmin-bundle:^5.0
-            composer-flags: ''
+          - php-version: '8.5'
+            stack: 'Symfony 8 / UX 3 / EasyAdmin 5 latest'
+            constraints: >-
+              symfony/framework-bundle:^8.0
+              symfony/asset-mapper:^8.0
+              symfony/console:^8.0
+              symfony/form:^8.0
+              symfony/validator:^8.0
+              symfony/twig-bundle:^8.0
+              symfony/translation:^8.0
+              symfony/ux-turbo:^3.0
+              symfony/stimulus-bundle:^3.0
+            dev-constraints: >-
+              symfony/yaml:^8.0
+              symfony/ux-chartjs:^3.0
+              easycorp/easyadmin-bundle:^5.0
+          - php-version: '8.4'
+            stack: 'Symfony 8 / UX 2 / EasyAdmin 4 / sabre 4'
+            constraints: >-
+              symfony/framework-bundle:^8.0
+              symfony/asset-mapper:^8.0
+              symfony/console:^8.0
+              symfony/form:^8.0
+              symfony/validator:^8.0
+              symfony/twig-bundle:^8.0
+              symfony/translation:^8.0
+              symfony/ux-turbo:^2.0
+              symfony/stimulus-bundle:^2.0
+            dev-constraints: >-
+              symfony/yaml:^8.0
+              symfony/ux-chartjs:^2.0
+              easycorp/easyadmin-bundle:^4.0
+              sabre/vobject:^4.5
     name: PHP ${{ matrix.php-version }} - ${{ matrix.stack }}
     steps:
       - name: Checkout
@@ -58,7 +96,10 @@ jobs:
         run: composer require --dev --no-update --no-interaction ${{ matrix.dev-constraints }}
 
       - name: Install dependencies
-        run: composer update --no-interaction --prefer-dist --no-progress ${{ matrix.composer-flags }}
+        run: composer update --no-interaction --prefer-dist --no-progress
+
+      - name: Check for known vulnerabilities
+        run: composer audit --no-interaction
 
       - name: Run tests
         run: composer test

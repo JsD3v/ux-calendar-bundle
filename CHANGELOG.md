@@ -5,6 +5,64 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - Unreleased
+
+**If you use `calendar.security.private`, upgrade.** Versions 1.1.0 to 1.2.1
+accepted two configurations under which it protected nothing.
+
+### Security
+
+- **Private calendars could be readable by every authenticated user.** With
+  `calendar.security.private: true`, the bundle hides an event by comparing its
+  owner to the current user. Two configurations made that comparison impossible
+  or skipped it, and every event was then shown, without any warning:
+  - an `event_class` that does not implement `CalendarEventOwnerInterface`,
+    **including the bundled `Event`, which is the default**;
+  - `calendar.security.owner_only: false`.
+
+  Affected: 1.1.0, 1.1.1, 1.2.0 and 1.2.1. Applications that do not enable
+  `private` are not affected. Both configurations now raise an exception when
+  the container is built.
+- The optional Bootstrap CDN files (`assets.include_cdn`, off by default) are
+  now pinned with Subresource Integrity hashes.
+
+### Added
+
+- `calendar.ical.sources`: shows external iCalendar URLs, such as a Google
+  Calendar secret address, read-only in every view and in the JSON API.
+- `calendar.ical.feed`: publishes the calendar as a token-protected iCalendar
+  URL that Google Calendar, Apple Calendar and Outlook can subscribe to.
+- Both are off by default and need `sabre/vobject`; sources also need
+  `symfony/http-client`. See the README.
+- `ExternalEventProviderInterface`, to plug in another source of read-only
+  events, and `CalendarViewBuilder::findStoredEventsBetween()`.
+- `SECURITY.md`.
+
+### Fixed
+
+- The client-side form validation displayed its errors but let the form go
+  through, in every version since 0.1.0: `turbo:submit-start` cannot be
+  cancelled. The server-side validation always applied.
+- `{prefix}/week/2025-02-31` displayed another week; impossible dates now
+  return a 404.
+- The dashboard widget lists applied their limit before the event filter, and
+  could be empty for a user who had events.
+
+### Changed
+
+- `doctrine/orm` and `doctrine/doctrine-bundle` now require `^3.0`. The `^2.0`
+  that was announced could never be installed alongside Symfony 8.
+- CI covers PHP 8.5 and the previous majors of UX, EasyAdmin and sabre/vobject,
+  checks for known vulnerabilities, and runs every week.
+
+### Upgrading
+
+- If the container now refuses `calendar.security.private`, your calendar was
+  not private. Implement `CalendarEventOwnerInterface` on your own entity, or
+  disable `private` if a shared calendar is what you want.
+- If you override `_event.html.twig` **and** enable `ical.sources`, handle
+  events without an id. Nothing changes otherwise.
+
 ## [1.2.1] - 2026-08-29
 
 **No runtime change.** `src/` and `composer.json` are byte-identical to 1.2.0;

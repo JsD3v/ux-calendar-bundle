@@ -19,8 +19,8 @@
     ],
     "require": {
         "php": ">=8.4",
-        "doctrine/doctrine-bundle": "^2.0|^3.0",
-        "doctrine/orm": "^2.0|^3.0",
+        "doctrine/doctrine-bundle": "^3.0",
+        "doctrine/orm": "^3.0",
         "symfony/asset-mapper": "^8.0",
         "symfony/console": "^8.0",
         "symfony/expression-language": "^8.0",
@@ -50,6 +50,8 @@
         "symfony/yaml": "^8.0"
     },
     "suggest": {
+        "sabre/vobject": "For the iCalendar feed and external calendars, via calendar.ical (^4.5.6|^5.0)",
+        "symfony/http-client": "To show external calendars, via calendar.ical.sources (^8.0)",
         "easycorp/easyadmin-bundle": "For admin panel integration with CRUD controller and dashboard widgets (^4.0|^5.0)",
         "symfony/ux-chartjs": "For displaying event statistics charts in the dashboard (^2.0|^3.0)",
         "symfony/security-bundle": "To enable authorization on the calendar actions via calendar.security (^8.0)"
@@ -71,7 +73,7 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "1.2-dev"
+            "dev-main": "1.3-dev"
         },
         "symfony": {
             "allow-contrib": false,
