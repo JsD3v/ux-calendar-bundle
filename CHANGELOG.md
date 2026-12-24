@@ -5,26 +5,6 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.4.0] - Unreleased
-
-Everything new is off by default.
-
-### Added
-
-- `calendar.color_scheme`: `light` (default), `dark`, or `auto` to follow the
-  preference of the visitor.
-- `calendar.drag_and_drop`: moves an event to another day, and to another hour
-  in the week and day views. It is offered only on events the user may edit, and
-  the new `POST {prefix}/{id}/move` route checks the same permission.
-- `calendar.realtime`: refreshes every open calendar when an event changes,
-  through Mercure. The message holds no event data. Needs
-  `symfony/mercure-bundle` and `symfony/ux-turbo` 3.1 or higher.
-
-### Fixed
-
-- The calendar asked its Turbo frame to reload when a session expired, which did
-  nothing until the user had navigated once: the frame had no address to reload.
-
 ## [1.3.0] - Unreleased
 
 **Upgrade if you use Symfony 8.2 or `calendar.security.private`, or if your
@@ -58,6 +38,16 @@ are below.
 
 ### Added
 
+- `calendar.color_scheme`: `light` (default), `dark`, or `auto` to follow the
+  preference of the visitor.
+- `calendar.drag_and_drop`: moves an event to another day, and to another hour
+  in the week and day views. It is offered only on events the user may edit, and
+  the new `POST {prefix}/{id}/move` route checks the same permission.
+- `calendar.realtime`: refreshes every open calendar when an event changes,
+  through Mercure. The message holds no event data. Needs
+  `symfony/mercure-bundle` and `symfony/ux-turbo` 3.1 or higher.
+- A Vue 3 component and a typed client for the JSON API, in `packages/vue`. It is
+  a separate npm package with its own version, not part of the Composer one.
 - `calendar.ical.sources`: shows external iCalendar URLs, such as a Google
   Calendar secret address, read-only in every view and in the JSON API.
 - `calendar.ical.feed`: publishes the calendar as a token-protected iCalendar
@@ -70,6 +60,8 @@ are below.
 
 ### Fixed
 
+- The `refresh()` method of the Stimulus controller did nothing until the user
+  had navigated once. The bundle itself did not call it; your own code may.
 - **The calendar had no JavaScript nor stylesheet on Symfony 8.2**, which moved
   AssetMapper to its own bundle: ours no longer registered its assets, and an
   application enabling the controller in `controllers.json` got an error 500.

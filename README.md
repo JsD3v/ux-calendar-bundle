@@ -53,6 +53,11 @@ calendar_bundle:
     resource: '@CalendarBundle/config/routes/calendar.yaml'
 ```
 
+> If your `config/routes.yaml` imports `routing.controllers`, as Symfony does by
+> default, these pages are already published at `/events` without this import.
+> Enable [`calendar.security`](#security) if they must not be public. The JSON API
+> and the iCalendar feed always need their own import.
+
 The default route is `/events`. To use `/calendar` instead, create `config/packages/calendar.yaml`:
 
 ```yaml
