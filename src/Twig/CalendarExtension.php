@@ -2,6 +2,9 @@
 
 namespace JeanSebastienChristophe\CalendarBundle\Twig;
 
+use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventInterface;
+use JeanSebastienChristophe\CalendarBundle\Security\CalendarPermissions;
+use JeanSebastienChristophe\CalendarBundle\Security\EventAccessChecker;
 use JeanSebastienChristophe\CalendarBundle\Service\ThemeDetector;
 use Symfony\Component\AssetMapper\AssetMapperInterface;
 use Twig\Extension\AbstractExtension;
@@ -19,7 +22,13 @@ class CalendarExtension extends AbstractExtension
         private readonly ThemeDetector $themeDetector,
         private readonly string $configuredTheme = 'bootstrap',
         private readonly bool $includeCdnAssets = false,
-        private readonly ?AssetMapperInterface $assetMapper = null
+        private readonly ?AssetMapperInterface $assetMapper = null,
+        private readonly string $colorScheme = 'light',
+        private readonly bool $dragAndDrop = false,
+        private readonly ?EventAccessChecker $accessChecker = null,
+        private readonly bool $realtimeEnabled = false,
+        private readonly string $realtimeTopic = 'ux-calendar',
+        private readonly bool $realtimePrivate = false,
     ) {
     }
 
@@ -36,7 +45,56 @@ class CalendarExtension extends AbstractExtension
                 'is_safe' => ['html']
             ]),
             new TwigFunction('calendar_theme', [$this, 'getTheme']),
+            new TwigFunction('calendar_color_scheme_attributes', [$this, 'getColorSchemeAttributes'], [
+                'is_safe' => ['html']
+            ]),
+            new TwigFunction('calendar_drag_and_drop', [$this, 'isDragAndDropEnabled']),
+            new TwigFunction('calendar_is_draggable', [$this, 'isDraggable']),
+            new TwigFunction('calendar_realtime', [$this, 'getRealtime']),
         ];
+    }
+
+    /**
+     * Attributes carrying `calendar.color_scheme`, to print on any element
+     * containing calendar markup. Light prints nothing: it is what the styles
+     * already are, and what the application may have customized.
+     *
+     * data-bs-theme is what Bootstrap's own components look at. It has no
+     * "auto" value, so the Stimulus controller resolves that one.
+     */
+    public function getColorSchemeAttributes(): string
+    {
+        return match ($this->colorScheme) {
+            'dark' => ' data-calendar-color-scheme="dark" data-bs-theme="dark"',
+            'auto' => ' data-calendar-color-scheme="auto"',
+            default => '',
+        };
+    }
+
+    public function isDragAndDropEnabled(): bool
+    {
+        return $this->dragAndDrop;
+    }
+
+    /**
+     * Only offers what the server would accept: the move action asks for the
+     * same permission.
+     */
+    public function isDraggable(CalendarEventInterface $event): bool
+    {
+        return $this->dragAndDrop
+            && $event->getId() !== null
+            && ($this->accessChecker === null || $this->accessChecker->isGranted(CalendarPermissions::EDIT, $event));
+    }
+
+    /**
+     * @return array{topic: string, private: bool}|null null when disabled
+     */
+    public function getRealtime(): ?array
+    {
+        return $this->realtimeEnabled
+            ? ['topic' => $this->realtimeTopic, 'private' => $this->realtimePrivate]
+            : null;
     }
 
     public function getTheme(): string

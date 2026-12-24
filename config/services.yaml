@@ -10,6 +10,7 @@ services:
         bind:
             $eventClass: '%calendar.event_class%'
             $views: '%calendar.views%'
+            $dragAndDrop: '%calendar.drag_and_drop%'
 
     # JSON API controllers. Registered unconditionally, but their routes are
     # only loaded if the application imports config/routes/api.yaml.
@@ -127,4 +128,10 @@ services:
             $configuredTheme: '%calendar.theme%'
             $includeCdnAssets: '%calendar.assets.include_cdn%'
             $assetMapper: '@Symfony\Component\AssetMapper\AssetMapperInterface'
+            $colorScheme: '%calendar.color_scheme%'
+            $dragAndDrop: '%calendar.drag_and_drop%'
+            $accessChecker: '@JeanSebastienChristophe\CalendarBundle\Security\EventAccessChecker'
+            $realtimeEnabled: '%calendar.realtime.enabled%'
+            $realtimeTopic: '%calendar.realtime.topic%'
+            $realtimePrivate: '%calendar.realtime.private%'
         tags: ['twig.extension']

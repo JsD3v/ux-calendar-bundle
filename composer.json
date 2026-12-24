@@ -44,6 +44,7 @@
         "symfony/cache": "^8.0",
         "symfony/css-selector": "^8.1",
         "symfony/http-client": "^8.0",
+        "symfony/mercure-bundle": "^0.6|^0.7",
         "symfony/security-bundle": "^8.0",
         "symfony/security-core": "^8.0",
         "symfony/ux-chartjs": "^2.0|^3.0",

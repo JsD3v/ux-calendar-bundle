@@ -12,6 +12,7 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 #[Route('%calendar.route_prefix%')]
 class CalendarController extends AbstractController
@@ -28,6 +29,8 @@ class CalendarController extends AbstractController
         private readonly array $views = ['enabled' => ['month'], 'default' => 'month'],
         ?CalendarViewBuilder $viewBuilder = null,
         ?EventAccessChecker $accessChecker = null,
+        private readonly bool $dragAndDrop = false,
+        private readonly ?ValidatorInterface $validator = null,
     ) {
         // Both collaborators stay optional so the controller keeps its
         // historical signature; the container always injects the real services.
@@ -211,6 +214,69 @@ class CalendarController extends AbstractController
             $this->normalizeView((string) $request->query->get('view', 'month')),
             $dateToExclude
         );
+    }
+
+    /**
+     * Moves an event by a number of days, and hours for a timed one.
+     *
+     * The browser sends an offset rather than new dates: it only knows the
+     * cell an event was dragged from, not when a multi-day event starts.
+     */
+    #[Route('/{id}/move', name: 'calendar_event_move', methods: ['POST'])]
+    public function move(Request $request, CalendarEventInterface $event): Response
+    {
+        if (!$this->dragAndDrop) {
+            throw $this->createNotFoundException('Drag and drop is disabled.');
+        }
+
+        $this->accessChecker->denyUnlessGranted(CalendarPermissions::EDIT, $event);
+
+        if (!$this->isCsrfTokenValid('calendar_move', $request->request->getString('_token'))) {
+            throw $this->createAccessDeniedException('Invalid CSRF token');
+        }
+
+        $days = filter_var($request->request->getString('days', '0'), \FILTER_VALIDATE_INT, ['options' => ['min_range' => -3660, 'max_range' => 3660]]);
+        $hours = filter_var($request->request->getString('hours', '0'), \FILTER_VALIDATE_INT, ['options' => ['min_range' => -23, 'max_range' => 23]]);
+
+        if ($days === false || $hours === false || $event->getStartDate() === null || $event->getEndDate() === null) {
+            return new Response('', Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        if ($event->isAllDay()) {
+            $hours = 0;
+        }
+
+        $event->setStartDate($this->shift($event->getStartDate(), $days, $hours));
+        $event->setEndDate($this->shift($event->getEndDate(), $days, $hours));
+
+        // The excluded days belong to the event: they move along with it.
+        if ($days !== 0 && $event->getExcludedDates() !== []) {
+            $event->setExcludedDates(array_map(
+                static fn (string $date) => (new \DateTimeImmutable($date))->modify(sprintf('%+d days', $days))->format('Y-m-d'),
+                $event->getExcludedDates()
+            ));
+        }
+
+        if ($this->validator !== null && \count($this->validator->validate($event)) > 0) {
+            return new Response('', Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $this->entityManager->flush();
+
+        return new Response('', Response::HTTP_NO_CONTENT);
+    }
+
+    /**
+     * Shifts the wall-clock time, so an event at 10:00 stays at 10:00 across a
+     * daylight saving change. Returns a new object: Doctrine compares dates by
+     * reference and would not notice one modified in place.
+     */
+    private function shift(\DateTimeInterface $date, int $days, int $hours): \DateTimeInterface
+    {
+        $shifted = $date instanceof \DateTimeImmutable ? $date : \DateTime::createFromInterface($date);
+        $shifted = $shifted->modify(sprintf('%+d days', $days));
+
+        return $shifted->setTime((int) $shifted->format('G') + $hours, (int) $shifted->format('i'), (int) $shifted->format('s'));
     }
 
     #[Route('/{id}', name: 'calendar_event_delete', methods: ['POST', 'DELETE'])]

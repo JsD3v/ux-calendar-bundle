@@ -15,6 +15,7 @@ use Symfony\Component\DependencyInjection\Extension\Extension;
 use Symfony\Component\DependencyInjection\Extension\PrependExtensionInterface;
 use Symfony\Component\DependencyInjection\Loader\YamlFileLoader;
 use Symfony\Component\HttpClient\HttpClient;
+use Symfony\UX\Turbo\StreamSourceRendererInterface;
 
 class CalendarExtension extends Extension implements PrependExtensionInterface
 {
@@ -131,6 +132,11 @@ class CalendarExtension extends Extension implements PrependExtensionInterface
         $container->setParameter('calendar.route_prefix', $config['route_prefix']);
         $container->setParameter('calendar.timezone', $config['timezone']);
         $container->setParameter('calendar.theme', $config['theme']);
+        $container->setParameter('calendar.color_scheme', $config['color_scheme']);
+        $container->setParameter('calendar.drag_and_drop', $config['drag_and_drop']);
+        $container->setParameter('calendar.realtime.enabled', $config['realtime']['enabled']);
+        $container->setParameter('calendar.realtime.topic', $config['realtime']['topic']);
+        $container->setParameter('calendar.realtime.private', $config['realtime']['private'] ?? $config['security']['enabled']);
         $container->setParameter('calendar.assets', $config['assets']);
         $container->setParameter('calendar.assets.include_cdn', $config['assets']['include_cdn']);
         $container->setParameter('calendar.views', $config['views']);
@@ -158,6 +164,11 @@ class CalendarExtension extends Extension implements PrependExtensionInterface
 
         $this->registerIntlExtensionIfNeeded($container);
         $this->configureICal($config, $container, $loader);
+
+        if ($config['realtime']['enabled']) {
+            $this->assertRealtimeIsAvailable($container);
+            $loader->load('realtime.yaml');
+        }
 
         if ($config['security']['enabled']) {
             $this->assertSecurityBundleIsAvailable($container);
@@ -208,6 +219,23 @@ class CalendarExtension extends Extension implements PrependExtensionInterface
 
         $container->register(IntlExtension::class, IntlExtension::class)
             ->addTag('twig.extension');
+    }
+
+    private function assertRealtimeIsAvailable(ContainerBuilder $container): void
+    {
+        $bundles = $container->hasParameter('kernel.bundles') ? $container->getParameter('kernel.bundles') : [];
+
+        if (!\is_array($bundles) || !isset($bundles['MercureBundle'])) {
+            throw new \LogicException(
+                "calendar.realtime requires MercureBundle.\nInstall it with: composer require symfony/mercure-bundle"
+            );
+        }
+
+        if (!interface_exists(StreamSourceRendererInterface::class)) {
+            throw new \LogicException(
+                "calendar.realtime requires symfony/ux-turbo 3.1 or higher.\nUpgrade it with: composer require symfony/ux-turbo:^3.1"
+            );
+        }
     }
 
     /**

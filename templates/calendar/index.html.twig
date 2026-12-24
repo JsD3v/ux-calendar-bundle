@@ -5,6 +5,9 @@
 {% block calendar_body %}
 <div class="container py-5"
      data-controller="calendar"
+     {{- calendar_color_scheme_attributes() }}
+     {%- if calendar_drag_and_drop() %} data-calendar-move-token-value="{{ csrf_token('calendar_move') }}"{% endif %}
+     data-calendar-move-error-message-value="{{ 'calendar.error.move'|trans({}, 'calendar') }}"
      data-calendar-title-required-message-value="{{ 'calendar.validation.title_required'|trans({}, 'validators') }}"
      data-calendar-title-too-long-message-value="{{ 'calendar.validation.title_too_long'|trans({}, 'validators') }}"
      data-calendar-start-date-required-message-value="{{ 'calendar.validation.start_date_required'|trans({}, 'validators') }}"
@@ -27,5 +30,10 @@
 </div>
 
 {# Turbo Frame pour le modal (formulaires) #}
-<turbo-frame id="event-modal"></turbo-frame>
+<turbo-frame id="event-modal"{{ calendar_color_scheme_attributes() }}></turbo-frame>
+
+{% set realtime = calendar_realtime() %}
+{% if realtime %}
+    {% include '@Calendar/calendar/_realtime.html.twig' with realtime only %}
+{% endif %}
 {% endblock %}

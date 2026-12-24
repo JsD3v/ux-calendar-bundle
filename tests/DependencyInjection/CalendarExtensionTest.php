@@ -374,6 +374,14 @@ class CalendarExtensionTest extends TestCase
         ]], $this->container);
     }
 
+    public function testRealtimeWithoutMercureFails(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessageMatches('/requires MercureBundle/');
+
+        $this->extension->load([['realtime' => true]], $this->container);
+    }
+
     public function testTheFilterIsPermissiveByDefault(): void
     {
         $this->extension->load([], $this->container);

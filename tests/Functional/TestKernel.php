@@ -6,10 +6,12 @@ use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
 use EasyCorp\Bundle\EasyAdminBundle\EasyAdminBundle;
 use JeanSebastienChristophe\CalendarBundle\Admin\EventCrudController;
 use JeanSebastienChristophe\CalendarBundle\CalendarBundle;
+use JeanSebastienChristophe\CalendarBundle\Tests\Functional\Fixtures\RecordingHubClient;
 use JeanSebastienChristophe\CalendarBundle\Tests\Functional\Fixtures\TestDashboardController;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
 use Symfony\Bundle\SecurityBundle\SecurityBundle;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
+use Symfony\Bundle\MercureBundle\MercureBundle;
 use Symfony\Bundle\TwigBundle\TwigBundle;
 use Symfony\UX\StimulusBundle\StimulusBundle;
 use Symfony\UX\Turbo\TurboBundle;
@@ -143,6 +145,16 @@ class TestKernel extends Kernel
 
         if ($this->calendarConfig !== []) {
             $container->loadFromExtension('calendar', $this->calendarConfig);
+        }
+
+        if (\in_array(MercureBundle::class, $this->extraBundles, true)) {
+            $container->register('test.mercure_client', MockHttpClient::class)
+                ->setFactory([RecordingHubClient::class, 'create']);
+            $container->loadFromExtension('mercure', ['hubs' => ['default' => [
+                'url' => 'http://localhost/.well-known/mercure',
+                'http_client' => 'test.mercure_client',
+                'jwt' => ['secret' => str_repeat('0123456789abcdef', 4), 'publish' => ['*'], 'subscribe' => [], 'claims' => ['iss' => 'http://localhost', 'sub' => 'test', 'client_id' => 'test']],
+            ]]]);
         }
 
         // Stands in for the remote calendar server.

@@ -22,7 +22,7 @@ class CalendarExtensionTest extends TestCase
         $functions = $extension->getFunctions();
 
         $this->assertIsArray($functions);
-        $this->assertCount(4, $functions);
+        $this->assertCount(8, $functions);
 
         $this->assertInstanceOf(TwigFunction::class, $functions[0]);
         $this->assertInstanceOf(TwigFunction::class, $functions[1]);

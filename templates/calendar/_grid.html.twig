@@ -52,7 +52,7 @@
 
 <style>
 .calendar-grid {
-    background: white;
+    background: var(--calendar-scheme-surface, white);
     border-radius: 8px;
     box-shadow: 0 2px 8px rgba(0,0,0,0.1);
     overflow: hidden;
@@ -61,16 +61,16 @@
 .calendar-header {
     display: grid;
     grid-template-columns: repeat(7, 1fr);
-    background: #f8f9fa;
-    border-bottom: 2px solid #dee2e6;
+    background: var(--calendar-scheme-surface-alt, #f8f9fa);
+    border-bottom: 2px solid var(--calendar-scheme-line, #dee2e6);
 }
 
 .calendar-header-day {
     padding: 12px;
     text-align: center;
     font-weight: 600;
-    color: #495057;
-    border-right: 1px solid #dee2e6;
+    color: var(--calendar-scheme-text, #495057);
+    border-right: 1px solid var(--calendar-scheme-line, #dee2e6);
 }
 
 .calendar-header-day:last-child {
@@ -85,17 +85,17 @@
 
 .calendar-cell {
     min-height: 120px;
-    border-right: 1px solid #dee2e6;
-    border-bottom: 1px solid #dee2e6;
+    border-right: 1px solid var(--calendar-scheme-line, #dee2e6);
+    border-bottom: 1px solid var(--calendar-scheme-line, #dee2e6);
     padding: 8px;
     position: relative;
-    background: white;
+    background: var(--calendar-scheme-surface, white);
     cursor: pointer;
     transition: background-color 0.2s;
 }
 
 .calendar-cell:hover {
-    background-color: #f8f9fa;
+    background-color: var(--calendar-scheme-surface-alt, #f8f9fa);
 }
 
 .calendar-cell:nth-child(7n) {
@@ -103,26 +103,26 @@
 }
 
 .calendar-cell-empty {
-    background: #f8f9fa;
+    background: var(--calendar-scheme-surface-alt, #f8f9fa);
     cursor: default;
 }
 
 .calendar-cell-empty:hover {
-    background: #f8f9fa;
+    background: var(--calendar-scheme-surface-alt, #f8f9fa);
 }
 
 .calendar-cell-today {
-    background-color: #e7f3ff;
+    background-color: var(--calendar-scheme-today, #e7f3ff);
 }
 
 .calendar-cell-today:hover {
-    background-color: #d0e7ff;
+    background-color: var(--calendar-scheme-today-hover, #d0e7ff);
 }
 
 .calendar-day-number {
     font-size: 14px;
     font-weight: 600;
-    color: #212529;
+    color: var(--calendar-scheme-text, #212529);
     margin-bottom: 4px;
 }
 
@@ -136,7 +136,7 @@
 }
 
 .calendar-day-link:hover {
-    background-color: #e9ecef;
+    background-color: var(--calendar-scheme-hover, #e9ecef);
     color: inherit;
     text-decoration: none;
 }

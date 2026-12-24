@@ -366,3 +366,85 @@
 .calendar-mt-2 {
     margin-top: 0.5rem;
 }
+
+/* ============================================
+   Dark mode (calendar.color_scheme)
+
+   The attribute selector is doubled to win over the :root block of the theme,
+   loaded after this file. Redefine any of these variables the same way.
+   ============================================ */
+
+[data-calendar-color-scheme="dark"][data-calendar-color-scheme] {
+    color-scheme: dark;
+
+    --calendar-bg: #212529;
+    --calendar-bg-secondary: #2b3035;
+    --calendar-bg-hover: #343a40;
+    --calendar-text: #dee2e6;
+    --calendar-text-muted: #adb5bd;
+    --calendar-border: #495057;
+    --calendar-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+
+    --calendar-scheme-surface: var(--calendar-bg);
+    --calendar-scheme-surface-alt: var(--calendar-bg-secondary);
+    --calendar-scheme-hover: var(--calendar-bg-hover);
+    --calendar-scheme-line: var(--calendar-border);
+    --calendar-scheme-line-soft: #343a40;
+    --calendar-scheme-text: var(--calendar-text);
+    --calendar-scheme-muted: var(--calendar-text-muted);
+    --calendar-scheme-today: #1c3350;
+    --calendar-scheme-today-hover: #24426a;
+}
+
+@media (prefers-color-scheme: dark) {
+    [data-calendar-color-scheme="auto"][data-calendar-color-scheme] {
+        color-scheme: dark;
+
+        --calendar-bg: #212529;
+        --calendar-bg-secondary: #2b3035;
+        --calendar-bg-hover: #343a40;
+        --calendar-text: #dee2e6;
+        --calendar-text-muted: #adb5bd;
+        --calendar-border: #495057;
+        --calendar-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+
+        --calendar-scheme-surface: var(--calendar-bg);
+        --calendar-scheme-surface-alt: var(--calendar-bg-secondary);
+        --calendar-scheme-hover: var(--calendar-bg-hover);
+        --calendar-scheme-line: var(--calendar-border);
+        --calendar-scheme-line-soft: #343a40;
+        --calendar-scheme-text: var(--calendar-text);
+        --calendar-scheme-muted: var(--calendar-text-muted);
+        --calendar-scheme-today: #1c3350;
+        --calendar-scheme-today-hover: #24426a;
+
+        /* Until the Stimulus controller sets data-bs-theme. */
+        --bs-body-bg: #212529;
+        --bs-body-color: #dee2e6;
+        --bs-border-color: #495057;
+        --bs-heading-color: inherit;
+    }
+}
+
+html[data-calendar-color-scheme] body {
+    background: var(--calendar-bg);
+    color: var(--calendar-text);
+}
+
+/* ============================================
+   Drag and drop
+   ============================================ */
+
+.calendar-event-wrapper[draggable="true"],
+.calendar-event-wrapper[draggable="true"] .calendar-event {
+    cursor: grab;
+}
+
+.calendar-event-dragging {
+    opacity: 0.4;
+}
+
+.calendar-drop-target {
+    outline: 2px dashed var(--calendar-primary);
+    outline-offset: -2px;
+}
