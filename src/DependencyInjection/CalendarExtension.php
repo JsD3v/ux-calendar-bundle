@@ -110,7 +110,9 @@ class CalendarExtension extends Extension implements PrependExtensionInterface
             return false;
         }
 
-        return is_file($bundlesMetadata['FrameworkBundle']['path'] . '/Resources/config/asset_mapper.php');
+        // Symfony 8.2 moved AssetMapper from FrameworkBundle to its own bundle.
+        return isset($bundlesMetadata['AssetMapperBundle'])
+            || is_file($bundlesMetadata['FrameworkBundle']['path'] . '/Resources/config/asset_mapper.php');
     }
 
     public function load(array $configs, ContainerBuilder $container): void

@@ -16,6 +16,10 @@ services:
     JeanSebastienChristophe\CalendarBundle\Api\:
         resource: '../src/Api/'
         exclude: '../src/Api/ApiCsrfValidator.php'
+        # Not autoconfigured: it would tag them routing.controller, and the
+        # default routes.yaml of an application ("routing.controllers") would
+        # publish them without being asked to.
+        autoconfigure: false
         tags: ['controller.service_arguments']
         bind:
             $eventClass: '%calendar.event_class%'
@@ -38,6 +42,10 @@ services:
             $name: '%calendar.ical.feed.name%'
             $pastDays: '%calendar.ical.feed.past_days%'
             $futureDays: '%calendar.ical.feed.future_days%'
+        # Not autoconfigured: it would tag them routing.controller, and the
+        # default routes.yaml of an application ("routing.controllers") would
+        # publish them without being asked to.
+        autoconfigure: false
         tags: ['controller.service_arguments']
 
     # Serializer

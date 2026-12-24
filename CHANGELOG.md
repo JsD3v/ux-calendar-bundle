@@ -7,8 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.3.0] - Unreleased
 
-**If you use `calendar.security.private`, upgrade.** Versions 1.1.0 to 1.2.1
-accepted two configurations under which it protected nothing.
+**Upgrade if you use Symfony 8.2 or `calendar.security.private`, or if your
+routes import `routing.controllers`, as Symfony does by default.** The details
+are below.
 
 ### Security
 
@@ -23,6 +24,15 @@ accepted two configurations under which it protected nothing.
   Affected: 1.1.0, 1.1.1, 1.2.0 and 1.2.1. Applications that do not enable
   `private` are not affected. Both configurations now raise an exception when
   the container is built.
+- **The JSON API was published without being imported.** The documentation says
+  its routes only exist once `config/routes/api.yaml` is imported. They were in
+  fact also loaded by `resource: routing.controllers`, which the default
+  `config/routes.yaml` of a Symfony application contains. `calendar.security`
+  did apply to them; without it, anyone able to reach
+  `{prefix}/api/events` could read and change events.
+
+  Affected: 1.1.0, 1.1.1, 1.2.0 and 1.2.1. **If you use the API without
+  importing `api.yaml`, import it when upgrading.**
 - The optional Bootstrap CDN files (`assets.include_cdn`, off by default) are
   now pinned with Subresource Integrity hashes.
 
@@ -40,6 +50,10 @@ accepted two configurations under which it protected nothing.
 
 ### Fixed
 
+- **The calendar had no JavaScript nor stylesheet on Symfony 8.2**, which moved
+  AssetMapper to its own bundle: ours no longer registered its assets, and an
+  application enabling the controller in `controllers.json` got an error 500.
+  Every version up to 1.2.1 is affected when used with Symfony 8.2.
 - The client-side form validation displayed its errors but let the form go
   through, in every version since 0.1.0: `turbo:submit-start` cannot be
   cancelled. The server-side validation always applied.
