@@ -5,6 +5,26 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - Unreleased
+
+Everything new is off by default.
+
+### Added
+
+- `calendar.color_scheme`: `light` (default), `dark`, or `auto` to follow the
+  preference of the visitor.
+- `calendar.drag_and_drop`: moves an event to another day, and to another hour
+  in the week and day views. It is offered only on events the user may edit, and
+  the new `POST {prefix}/{id}/move` route checks the same permission.
+- `calendar.realtime`: refreshes every open calendar when an event changes,
+  through Mercure. The message holds no event data. Needs
+  `symfony/mercure-bundle` and `symfony/ux-turbo` 3.1 or higher.
+
+### Fixed
+
+- The calendar asked its Turbo frame to reload when a session expired, which did
+  nothing until the user had navigated once: the frame had no address to reload.
+
 ## [1.3.0] - Unreleased
 
 **Upgrade if you use Symfony 8.2 or `calendar.security.private`, or if your

@@ -5,11 +5,16 @@ namespace JeanSebastienChristophe\CalendarBundle\Tests\Functional;
 use JeanSebastienChristophe\CalendarBundle\Tests\Functional\Fixtures\RecordingHubClient;
 use Symfony\Bundle\MercureBundle\MercureBundle;
 use Symfony\Bundle\SecurityBundle\SecurityBundle;
+use Symfony\UX\Turbo\StreamSourceRendererInterface;
 
 class RealtimeTest extends FunctionalTestCase
 {
     protected function setUp(): void
     {
+        if (!interface_exists(StreamSourceRendererInterface::class)) {
+            $this->markTestSkipped('calendar.realtime requires symfony/ux-turbo 3.1.');
+        }
+
         RecordingHubClient::$down = false;
     }
 

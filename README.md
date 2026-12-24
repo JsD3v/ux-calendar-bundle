@@ -28,6 +28,8 @@ A lightweight calendar bundle for Symfony 8, built on Turbo, Stimulus and AssetM
 - Headless usage: the calendar model is built by a standalone service, with an optional JSON API for reading and writing
 - Optional authorization through a dedicated voter: roles, per-owner restriction and per-user (private) calendars
 - Optional iCalendar exchange: a feed Google Calendar, Apple Calendar and Outlook can subscribe to, and external calendars shown read-only
+- Light, dark or automatic color scheme
+- Optional drag and drop, and optional real-time refresh through Mercure
 - Bootstrap theme by default, with `default` and `tailwind` variants and optional automatic detection
 - Optional EasyAdmin CRUD, calendar field and dashboard widget
 
@@ -157,6 +159,7 @@ Then open `/events`, or `/calendar` if you configured `route_prefix: /calendar`.
 | GET, POST | `{prefix}/new` | `calendar_event_new` | Renders the form and creates the event |
 | GET, POST | `{prefix}/{id}/edit` | `calendar_event_edit` | Renders the form and updates the event |
 | POST | `{prefix}/{id}/exclude/{date}` | `calendar_event_exclude_date` | Excludes a date for an event |
+| POST | `{prefix}/{id}/move` | `calendar_event_move` | Moves an event by `days` and `hours`; 404 unless `calendar.drag_and_drop` is enabled |
 | POST, DELETE | `{prefix}/{id}` | `calendar_event_delete` | Deletes the event |
 
 The iCalendar feed adds one, only if you import it (see [Subscribing to your calendar](#subscribing-to-your-calendar)):
@@ -651,6 +654,79 @@ Enabling `calendar.security` also applies the calendar attributes to the bundled
 and guards `CalendarDashboardWidget`, which reads the repository directly. Both
 stay permissive while `calendar.security` is disabled, since the attributes
 would otherwise match no voter and be denied.
+
+## Dark mode, drag and drop, real time
+
+```yaml
+# config/packages/calendar.yaml
+calendar:
+    color_scheme: auto     # light (default), dark, or auto
+    drag_and_drop: true    # default: false
+    realtime: true         # default: false
+```
+
+### Color scheme
+
+`auto` follows the preference of the visitor's system. The scheme applies to the
+standalone page, the calendar and its forms, and sets Bootstrap's
+`data-bs-theme` on them. When you embed the calendar in your own layout, the rest
+of your page keeps its own colors.
+
+To change the dark colors, redefine the variables in a stylesheet loaded after
+the calendar's:
+
+```css
+[data-calendar-color-scheme="dark"][data-calendar-color-scheme] {
+    --calendar-bg: #101418;
+    --calendar-border: #2a3138;
+}
+```
+
+The EasyAdmin widgets are not concerned: they follow EasyAdmin.
+
+### Drag and drop
+
+Events move to another day, and to another hour in the week and day views. They
+keep their duration and their excluded dates move along. Users only get to drag
+what `calendar.security` lets them edit, and external events stay where they
+are. This relies on the browser's native drag and drop, which most touch screens
+do not support; the form remains available there.
+
+### Real time
+
+```bash
+composer require symfony/mercure-bundle symfony/ux-turbo:^3.1
+```
+
+Every open calendar refreshes as soon as an event is created, changed or
+deleted through Doctrine, wherever it comes from: the calendar, the JSON API,
+EasyAdmin or your own code. Bulk DQL and SQL queries bypass Doctrine's events and
+are not seen.
+
+The bundle publishes only a "something changed" signal. Each browser then loads
+its own view, so roles and private calendars keep applying. An unreachable hub is
+logged and never prevents an event from being saved.
+
+```yaml
+calendar:
+    realtime:
+        topic: my-app-calendar   # default: ux-calendar; change it on a shared hub
+        private: true            # default: the value of calendar.security.enabled
+```
+
+A private topic requires the hub and the application to share a domain, because
+the subscription is authorized by a cookie. UX Turbo's Mercure element must be
+imported by your `assets/controllers.json`, as its Flex recipe does:
+
+```json
+"@symfony/ux-turbo": {
+    "turbo-core": {
+        "enabled": true,
+        "fetch": "eager",
+        "autoimport": { "@symfony/ux-turbo/dist/mercure_stream_source_element.js": true }
+    }
+}
+```
 
 ## Google Calendar, Apple Calendar, Outlook
 
