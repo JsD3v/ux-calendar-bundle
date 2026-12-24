@@ -10,6 +10,7 @@ use JeanSebastienChristophe\CalendarBundle\Security\VoterEventFilter;
 use JeanSebastienChristophe\CalendarBundle\Security\CalendarPermissions;
 use JeanSebastienChristophe\CalendarBundle\Tests\Fixtures\CustomEvent;
 use JeanSebastienChristophe\CalendarBundle\Tests\Fixtures\EventWithRequiredConstructor;
+use JeanSebastienChristophe\CalendarBundle\Tests\Fixtures\OwnedEvent;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 
@@ -308,13 +309,77 @@ class CalendarExtensionTest extends TestCase
             'SecurityBundle' => 'Symfony\\Bundle\\SecurityBundle\\SecurityBundle',
         ]);
 
-        $this->extension->load([['security' => ['enabled' => true, 'private' => true]]], $this->container);
+        $this->extension->load([['event_class' => OwnedEvent::class, 'security' => ['enabled' => true, 'private' => true]]], $this->container);
 
         $this->assertTrue($this->container->getParameter('calendar.security.private'));
         $this->assertSame(
             VoterEventFilter::class,
             (string) $this->container->getAlias(CalendarEventFilterInterface::class)
         );
+    }
+
+    /**
+     * Shipped in 1.1.0 to 1.2.1: both configurations were accepted, and showed
+     * every event to every authenticated user.
+     *
+     * @param array<string, mixed> $config
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('ineffectivePrivateModes')]
+    public function testPrivateModeThatWouldFilterNothingFails(array $config, string $message): void
+    {
+        $this->container->setParameter('kernel.bundles', $this->container->getParameter('kernel.bundles') + [
+            'SecurityBundle' => 'Symfony\\Bundle\\SecurityBundle\\SecurityBundle',
+        ]);
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessageMatches($message);
+
+        $this->extension->load([$config], $this->container);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function ineffectivePrivateModes(): iterable
+    {
+        yield 'entity without an owner' => [
+            ['security' => ['enabled' => true, 'private' => true]],
+            '/requires an event class with an owner/',
+        ];
+        yield 'ownership not checked' => [
+            ['event_class' => OwnedEvent::class, 'security' => ['enabled' => true, 'private' => true, 'owner_only' => false]],
+            '/requires calendar\.security\.owner_only/',
+        ];
+    }
+
+    /**
+     * A feed has no user and sources have no owner: both would break the
+     * promise private mode makes.
+     */
+    #[\PHPUnit\Framework\Attributes\TestWith([['feed' => ['token' => 'secret']]])]
+    #[\PHPUnit\Framework\Attributes\TestWith([['sources' => ['google' => ['url' => 'https://example.org/a.ics']]]])]
+    public function testICalIsRefusedInPrivateMode(array $ical): void
+    {
+        $this->container->setParameter('kernel.bundles', $this->container->getParameter('kernel.bundles') + [
+            'SecurityBundle' => 'Symfony\\Bundle\\SecurityBundle\\SecurityBundle',
+        ]);
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessageMatches('/cannot be combined with calendar\.security\.private/');
+
+        $this->extension->load([[
+            'event_class' => OwnedEvent::class,
+            'ical' => $ical,
+            'security' => ['enabled' => true, 'private' => true],
+        ]], $this->container);
+    }
+
+    public function testRealtimeWithoutMercureFails(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessageMatches('/requires MercureBundle/');
+
+        $this->extension->load([['realtime' => true]], $this->container);
     }
 
     public function testTheFilterIsPermissiveByDefault(): void

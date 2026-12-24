@@ -4,6 +4,7 @@ namespace JeanSebastienChristophe\CalendarBundle\Api;
 
 use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventInterface;
 use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventNormalizerInterface;
+use JeanSebastienChristophe\CalendarBundle\ICal\ExternalEvent;
 use JeanSebastienChristophe\CalendarBundle\Security\CalendarPermissions;
 use JeanSebastienChristophe\CalendarBundle\Security\EventAccessChecker;
 use JeanSebastienChristophe\CalendarBundle\Service\CalendarViewBuilder;
@@ -66,7 +67,9 @@ class CalendarApiController
             'enabledViews' => $this->viewBuilder->enabledViews(),
             'timezone' => $this->timezone->getName(),
             'events' => array_map(
-                fn (CalendarEventInterface $event) => $this->normalizer->normalize($event),
+                fn (CalendarEventInterface $event) => $event instanceof ExternalEvent
+                    ? $this->normalizeExternal($event)
+                    : $this->normalizer->normalize($event),
                 $model['events']
             ),
         ] + $this->structure($view, $model);
@@ -150,13 +153,36 @@ class CalendarApiController
     }
 
     /**
+     * Not handed to CalendarEventNormalizerInterface: an application's own
+     * normalizer expects its own entity.
+     *
+     * @return array<string, mixed>
+     */
+    private function normalizeExternal(ExternalEvent $event): array
+    {
+        return [
+            'id' => $event->getExternalReference(),
+            'title' => $event->getTitle(),
+            'description' => $event->getDescription(),
+            'start' => $event->getStartDate()->format(\DateTimeInterface::ATOM),
+            'end' => $event->getEndDate()->format(\DateTimeInterface::ATOM),
+            'allDay' => $event->isAllDay(),
+            'color' => $event->getColor(),
+            'readOnly' => true,
+            'source' => $event->getSource(),
+        ];
+    }
+
+    /**
      * @param CalendarEventInterface[] $events
-     * @return array<int, int|null>
+     * @return array<int, int|string|null>
      */
     private function ids(array $events): array
     {
         return array_values(array_map(
-            static fn (CalendarEventInterface $event) => $event->getId(),
+            static fn (CalendarEventInterface $event) => $event instanceof ExternalEvent
+                ? $event->getExternalReference()
+                : $event->getId(),
             $events
         ));
     }

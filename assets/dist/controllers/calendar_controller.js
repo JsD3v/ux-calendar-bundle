@@ -27,7 +27,9 @@ export default class extends Controller {
         updatedMessage: String,
         deletedMessage: String,
         loadingErrorMessage: String,
-        networkErrorMessage: String
+        networkErrorMessage: String,
+        moveErrorMessage: String,
+        moveToken: String
     };
 
     connect() {
@@ -36,21 +38,30 @@ export default class extends Controller {
         this.bindKeyboardShortcuts();
         this.bindFormValidation();
         this.bindTurboNotifications();
+        this.bindColorScheme();
+        this.bindDragAndDrop();
     }
 
     disconnect() {
+        this.unbindColorScheme();
+        this.unbindDragAndDrop();
+        clearTimeout(this.refreshTimeout);
         this.unbindKeyboardShortcuts();
         this.unbindFormValidation();
         this.unbindTurboNotifications();
     }
 
     /**
-     * Bind form validation to intercept Turbo submissions
+     * Bind form validation to the native submit event.
+     *
+     * turbo:submit-start cannot be cancelled: by then Turbo is already sending
+     * the form. The capture phase runs before Turbo's own submit listener,
+     * which leaves an event alone once it is defaultPrevented.
      */
     bindFormValidation() {
         // Store bound handler for later cleanup
         this.validateFormHandler = this.validateForm.bind(this);
-        document.addEventListener('turbo:submit-start', this.validateFormHandler);
+        document.addEventListener('submit', this.validateFormHandler, true);
     }
 
     /**
@@ -58,7 +69,7 @@ export default class extends Controller {
      */
     unbindFormValidation() {
         if (this.validateFormHandler) {
-            document.removeEventListener('turbo:submit-start', this.validateFormHandler);
+            document.removeEventListener('submit', this.validateFormHandler, true);
             this.validateFormHandler = null;
         }
     }
@@ -76,6 +87,7 @@ export default class extends Controller {
 
         if (errors.length > 0) {
             event.preventDefault();
+            event.stopPropagation();
             this.showValidationErrors(form, errors);
         } else {
             this.clearValidationErrors(form);
@@ -214,10 +226,11 @@ export default class extends Controller {
         alert.className = `alert alert-${type} alert-dismissible fade show`;
         alert.setAttribute('role', 'alert');
         alert.innerHTML = `
-            ${message}
+            <span></span>
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         `;
 
+        alert.querySelector('span').textContent = message;
         flashContainer.appendChild(alert);
 
         // Auto-remove after 5 seconds
@@ -275,12 +288,13 @@ export default class extends Controller {
             <div class="d-flex">
                 <div class="toast-body d-flex align-items-center">
                     ${toastIcon}
-                    <span>${message}</span>
+                    <span data-toast-message></span>
                 </div>
                 <button type="button" class="btn-close ${type === 'warning' || type === 'loading' ? '' : 'btn-close-white'} me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
             </div>
         `;
 
+        toast.querySelector('[data-toast-message]').textContent = message;
         toastContainer.appendChild(toast);
 
         if (!window.bootstrap || !window.bootstrap.Toast) {
@@ -345,6 +359,15 @@ export default class extends Controller {
         this.streamRenderHandler = (event) => {
             const action = event.target.getAttribute('action');
             const target = event.target.getAttribute('target');
+
+            // Sent by the server when calendar.realtime is enabled. It is not
+            // an action Turbo knows; several changes in a row cost one reload.
+            if (action === 'calendar-refresh') {
+                event.preventDefault();
+                clearTimeout(this.refreshTimeout);
+                this.refreshTimeout = setTimeout(() => this.refresh(), 300);
+                return;
+            }
 
             // Detect what action was performed
             if (target === 'event-modal' && action === 'update') {
@@ -507,9 +530,136 @@ export default class extends Controller {
      */
     refresh() {
         const calendarFrame = document.getElementById('calendar');
-        if (calendarFrame) {
+        if (!calendarFrame) return;
+
+        // The frame is rendered with its content and no src, and reload() does
+        // nothing without one: ask for the view currently displayed.
+        const url = calendarFrame.querySelector('[data-calendar-view-url]')?.dataset.calendarViewUrl
+            || window.location.href;
+        const absoluteUrl = new URL(url, document.baseURI).href;
+
+        if (calendarFrame.src === absoluteUrl) {
             calendarFrame.reload();
+        } else {
+            calendarFrame.src = absoluteUrl;
         }
+    }
+
+    /**
+     * Bootstrap has no "auto" theme: resolve the visitor's preference for it,
+     * and follow it when it changes. The calendar's own colors are plain CSS.
+     */
+    bindColorScheme() {
+        if (!document.querySelector('[data-calendar-color-scheme="auto"]')) return;
+
+        this.colorSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
+        this.colorSchemeHandler = () => {
+            document.querySelectorAll('[data-calendar-color-scheme="auto"]').forEach(element => {
+                element.dataset.bsTheme = this.colorSchemeQuery.matches ? 'dark' : 'light';
+            });
+        };
+        this.colorSchemeHandler();
+        this.colorSchemeQuery.addEventListener('change', this.colorSchemeHandler);
+    }
+
+    unbindColorScheme() {
+        this.colorSchemeQuery?.removeEventListener('change', this.colorSchemeHandler);
+        this.colorSchemeQuery = null;
+    }
+
+    /**
+     * Listeners are delegated to the controller's element, which outlives the
+     * frame being replaced after each change.
+     */
+    bindDragAndDrop() {
+        if (!this.hasMoveTokenValue) return;
+
+        this.dragHandlers = {
+            dragstart: event => this.dragStart(event),
+            dragover: event => this.dragOver(event),
+            drop: event => this.drop(event),
+            dragend: () => this.dragEnd()
+        };
+        Object.entries(this.dragHandlers).forEach(([name, handler]) => this.element.addEventListener(name, handler));
+    }
+
+    unbindDragAndDrop() {
+        Object.entries(this.dragHandlers || {}).forEach(([name, handler]) => this.element.removeEventListener(name, handler));
+        this.dragHandlers = null;
+    }
+
+    dragStart(event) {
+        const wrapper = event.target.closest?.('[data-move-url]');
+        if (!wrapper) return;
+
+        this.dragged = wrapper;
+        event.dataTransfer.effectAllowed = 'move';
+        // Firefox does not start a drag without data.
+        event.dataTransfer.setData('text/plain', wrapper.dataset.eventId);
+        wrapper.classList.add('calendar-event-dragging');
+    }
+
+    dragOver(event) {
+        if (!this.dragged) return;
+
+        const cell = event.target.closest?.('[data-date]');
+        this.markDropTarget(cell);
+        if (!cell) return;
+
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+    }
+
+    async drop(event) {
+        const wrapper = this.dragged;
+        const cell = event.target.closest?.('[data-date]');
+        if (!wrapper || !cell) return;
+
+        event.preventDefault();
+        const origin = wrapper.closest('[data-date]');
+        this.dragEnd();
+
+        // Dates are days, not instants: compare them in UTC, where every day
+        // lasts 24 hours.
+        const days = Math.round((Date.parse(cell.dataset.date) - Date.parse(wrapper.dataset.eventDate)) / 86400000);
+
+        // On its later days an event is shown from midnight; the hour it is
+        // dragged from only means something on the first one.
+        const hasHours = cell.dataset.hour !== undefined
+            && origin?.dataset.hour !== undefined
+            && wrapper.dataset.eventDate === wrapper.dataset.eventStart;
+        const hours = hasHours ? Number(cell.dataset.hour) - Number(origin.dataset.hour) : 0;
+
+        if (days === 0 && hours === 0) return;
+
+        try {
+            const response = await fetch(wrapper.dataset.moveUrl, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: new URLSearchParams({ _token: this.moveTokenValue, days, hours })
+            });
+
+            if (response.status !== 204) throw new Error(`HTTP ${response.status}`);
+        } catch {
+            this.showToast(this.message('moveError', 'The event could not be moved.'), 'error');
+        }
+
+        this.refresh();
+    }
+
+    dragEnd() {
+        this.dragged?.classList.remove('calendar-event-dragging');
+        this.dragged = null;
+        this.markDropTarget(null);
+    }
+
+    markDropTarget(cell) {
+        if (this.dropTarget === cell) return;
+
+        this.dropTarget?.classList.remove('calendar-drop-target');
+        this.dropTarget = cell;
+        cell?.classList.add('calendar-drop-target');
     }
 
     /**

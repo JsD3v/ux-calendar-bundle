@@ -27,7 +27,7 @@ abstract class FunctionalTestCase extends WebTestCase
     }
 
     /**
-     * @param array{calendar?: array<string, mixed>, bundles?: array<class-string>, api?: bool} $options
+     * @param array{calendar?: array<string, mixed>, bundles?: array<class-string>, api?: bool, feed?: bool, ical_body?: string} $options
      */
     protected static function createKernel(array $options = []): TestKernel
     {
@@ -35,13 +35,15 @@ abstract class FunctionalTestCase extends WebTestCase
             $options['calendar'] ?? [],
             $options['bundles'] ?? [],
             $options['api'] ?? false,
+            $options['feed'] ?? false,
+            $options['ical_body'] ?? null,
         );
     }
 
     /**
      * Boots the application and creates the schema in the in-memory database.
      *
-     * @param array{calendar?: array<string, mixed>, bundles?: array<class-string>, api?: bool} $options
+     * @param array{calendar?: array<string, mixed>, bundles?: array<class-string>, api?: bool, feed?: bool, ical_body?: string} $options
      */
     protected function browser(array $options = []): KernelBrowser
     {

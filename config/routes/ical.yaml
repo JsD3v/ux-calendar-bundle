@@ -1,0 +1,11 @@
+# iCalendar feed. NOT imported by config/routes/calendar.yaml: importing it is
+# one of the two opt-ins, the other being calendar.ical.feed.token.
+#
+#     calendar_bundle_ical:
+#         resource: '@CalendarBundle/config/routes/ical.yaml'
+#
+# Whoever holds the URL reads the calendar; treat it like a password.
+
+calendar_bundle_ical:
+    resource: '@CalendarBundle/src/ICal/CalendarFeedController.php'
+    type: attribute

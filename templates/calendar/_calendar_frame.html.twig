@@ -2,6 +2,9 @@
 {% set current_view = current_view|default('month') %}
 {% set enabled_views = enabled_views|default(['month']) %}
 <turbo-frame id="calendar" data-turbo-action="advance">
+    {# Inside the frame, so that it follows the navigation. #}
+    <span hidden data-calendar-view-url="{{ view_links[current_view] }}"></span>
+
     {# Barre de navigation #}
     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
         <div class="btn-group" role="group">

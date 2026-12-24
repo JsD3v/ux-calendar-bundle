@@ -10,12 +10,17 @@ services:
         bind:
             $eventClass: '%calendar.event_class%'
             $views: '%calendar.views%'
+            $dragAndDrop: '%calendar.drag_and_drop%'
 
     # JSON API controllers. Registered unconditionally, but their routes are
     # only loaded if the application imports config/routes/api.yaml.
     JeanSebastienChristophe\CalendarBundle\Api\:
         resource: '../src/Api/'
         exclude: '../src/Api/ApiCsrfValidator.php'
+        # Not autoconfigured: it would tag them routing.controller, and the
+        # default routes.yaml of an application ("routing.controllers") would
+        # publish them without being asked to.
+        autoconfigure: false
         tags: ['controller.service_arguments']
         bind:
             $eventClass: '%calendar.event_class%'
@@ -27,6 +32,22 @@ services:
         arguments:
             $tokenManager: '@?security.csrf.token_manager'
             $enabled: '%calendar.api.csrf%'
+
+    # iCalendar feed. Answers 404 until calendar.ical.feed.token is set, and its
+    # route is only loaded if the application imports config/routes/ical.yaml.
+    JeanSebastienChristophe\CalendarBundle\ICal\ICalendarExporter: ~
+
+    JeanSebastienChristophe\CalendarBundle\ICal\CalendarFeedController:
+        arguments:
+            $token: '%calendar.ical.feed.token%'
+            $name: '%calendar.ical.feed.name%'
+            $pastDays: '%calendar.ical.feed.past_days%'
+            $futureDays: '%calendar.ical.feed.future_days%'
+        # Not autoconfigured: it would tag them routing.controller, and the
+        # default routes.yaml of an application ("routing.controllers") would
+        # publish them without being asked to.
+        autoconfigure: false
+        tags: ['controller.service_arguments']
 
     # Serializer
     JeanSebastienChristophe\CalendarBundle\Serializer\CalendarEventNormalizer: ~
@@ -79,6 +100,7 @@ services:
             $views: '%calendar.views%'
             $filter: '@JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventFilterInterface'
             $timezone: '%calendar.timezone%'
+            $externalEvents: '@?JeanSebastienChristophe\CalendarBundle\Contract\ExternalEventProviderInterface'
 
     # Shared calendar by default; calendar.security.private swaps in the
     # voter-backed filter (see config/security_private.yaml).
@@ -106,4 +128,10 @@ services:
             $configuredTheme: '%calendar.theme%'
             $includeCdnAssets: '%calendar.assets.include_cdn%'
             $assetMapper: '@Symfony\Component\AssetMapper\AssetMapperInterface'
+            $colorScheme: '%calendar.color_scheme%'
+            $dragAndDrop: '%calendar.drag_and_drop%'
+            $accessChecker: '@JeanSebastienChristophe\CalendarBundle\Security\EventAccessChecker'
+            $realtimeEnabled: '%calendar.realtime.enabled%'
+            $realtimeTopic: '%calendar.realtime.topic%'
+            $realtimePrivate: '%calendar.realtime.private%'
         tags: ['twig.extension']

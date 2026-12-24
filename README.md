@@ -11,9 +11,10 @@ A lightweight calendar bundle for Symfony 8, built on Turbo, Stimulus and AssetM
 - Symfony FrameworkBundle, Form, Validator, TwigBundle, Console, Translation and AssetMapper `^8.0`
 - Symfony UX Turbo and Stimulus Bundle `^2.0|^3.0`
 - `twig/intl-extra` `^3.0`, for the localized date formatting
-- Doctrine ORM `^2.0|^3.0` and DoctrineBundle `^2.0|^3.0`
+- Doctrine ORM `^3.0` and DoctrineBundle `^3.0`
 - EasyAdmin `^4.0|^5.0`, optional, for the admin panel
 - Symfony UX ChartJS `^2.0|^3.0`, optional, for the dashboard charts
+- `sabre/vobject` `^4.5.6|^5.0`, optional, for the iCalendar exchange
 
 ## Features
 
@@ -26,6 +27,9 @@ A lightweight calendar bundle for Symfony 8, built on Turbo, Stimulus and AssetM
 - `CalendarEventTrait` to reuse the common Doctrine mapping
 - Headless usage: the calendar model is built by a standalone service, with an optional JSON API for reading and writing
 - Optional authorization through a dedicated voter: roles, per-owner restriction and per-user (private) calendars
+- Optional iCalendar exchange: a feed Google Calendar, Apple Calendar and Outlook can subscribe to, and external calendars shown read-only
+- Light, dark or automatic color scheme
+- Optional drag and drop, and optional real-time refresh through Mercure
 - Bootstrap theme by default, with `default` and `tailwind` variants and optional automatic detection
 - Optional EasyAdmin CRUD, calendar field and dashboard widget
 
@@ -48,6 +52,11 @@ Declare the routes — the bundle ships no Flex recipe, so nothing is auto-loade
 calendar_bundle:
     resource: '@CalendarBundle/config/routes/calendar.yaml'
 ```
+
+> If your `config/routes.yaml` imports `routing.controllers`, as Symfony does by
+> default, these pages are already published at `/events` without this import.
+> Enable [`calendar.security`](#security) if they must not be public. The JSON API
+> and the iCalendar feed always need their own import.
 
 The default route is `/events`. To use `/calendar` instead, create `config/packages/calendar.yaml`:
 
@@ -155,7 +164,14 @@ Then open `/events`, or `/calendar` if you configured `route_prefix: /calendar`.
 | GET, POST | `{prefix}/new` | `calendar_event_new` | Renders the form and creates the event |
 | GET, POST | `{prefix}/{id}/edit` | `calendar_event_edit` | Renders the form and updates the event |
 | POST | `{prefix}/{id}/exclude/{date}` | `calendar_event_exclude_date` | Excludes a date for an event |
+| POST | `{prefix}/{id}/move` | `calendar_event_move` | Moves an event by `days` and `hours`; 404 unless `calendar.drag_and_drop` is enabled |
 | POST, DELETE | `{prefix}/{id}` | `calendar_event_delete` | Deletes the event |
+
+The iCalendar feed adds one, only if you import it (see [Subscribing to your calendar](#subscribing-to-your-calendar)):
+
+| Method | Route | Name | Description |
+|--------|-------|------|-------------|
+| GET | `{prefix}/feed/{token}.ics` | `calendar_ical_feed` | Returns the calendar as iCalendar |
 
 The JSON API adds these routes, only if you import it (see [Headless usage](#headless-usage)):
 
@@ -583,6 +599,8 @@ class Event implements CalendarEventInterface, CalendarEventOwnerInterface
 {
     use CalendarEventTrait;
 
+    // Set it when the event is created, for example in a Doctrine prePersist
+    // listener reading Security::getUser(): the bundle cannot know your User.
     #[ORM\ManyToOne(targetEntity: User::class)]
     private ?User $owner = null;
 
@@ -615,6 +633,11 @@ JSON API, anything built on `CalendarViewBuilder` — is filtered through the
 voter, so events the user may not view never reach the response. Setting
 `private` without `enabled` raises an exception rather than filtering nothing.
 
+So do the two configurations that could not tell users apart: an `event_class`
+that does not implement `CalendarEventOwnerInterface` (the bundled `Event` does
+not), and `owner_only: false`. **Versions 1.1.0 to 1.2.1 accepted both, and
+showed every event to every authenticated user.**
+
 To filter on something other than ownership (a team, a tenant), implement
 `CalendarEventFilterInterface` and alias it:
 
@@ -636,6 +659,169 @@ Enabling `calendar.security` also applies the calendar attributes to the bundled
 and guards `CalendarDashboardWidget`, which reads the repository directly. Both
 stay permissive while `calendar.security` is disabled, since the attributes
 would otherwise match no voter and be denied.
+
+## Dark mode, drag and drop, real time
+
+```yaml
+# config/packages/calendar.yaml
+calendar:
+    color_scheme: auto     # light (default), dark, or auto
+    drag_and_drop: true    # default: false
+    realtime: true         # default: false
+```
+
+### Color scheme
+
+`auto` follows the preference of the visitor's system. The scheme applies to the
+standalone page, the calendar and its forms, and sets Bootstrap's
+`data-bs-theme` on them. When you embed the calendar in your own layout, the rest
+of your page keeps its own colors.
+
+To change the dark colors, redefine the variables in a stylesheet loaded after
+the calendar's:
+
+```css
+[data-calendar-color-scheme="dark"][data-calendar-color-scheme] {
+    --calendar-bg: #101418;
+    --calendar-border: #2a3138;
+}
+```
+
+The EasyAdmin widgets are not concerned: they follow EasyAdmin.
+
+### Drag and drop
+
+Events move to another day, and to another hour in the week and day views. They
+keep their duration and their excluded dates move along. Users only get to drag
+what `calendar.security` lets them edit, and external events stay where they
+are. This relies on the browser's native drag and drop, which most touch screens
+do not support; the form remains available there.
+
+### Real time
+
+```bash
+composer require symfony/mercure-bundle symfony/ux-turbo:^3.1
+```
+
+Every open calendar refreshes as soon as an event is created, changed or
+deleted through Doctrine, wherever it comes from: the calendar, the JSON API,
+EasyAdmin or your own code. Bulk DQL and SQL queries bypass Doctrine's events and
+are not seen.
+
+The bundle publishes only a "something changed" signal. Each browser then loads
+its own view, so roles and private calendars keep applying. An unreachable hub is
+logged and never prevents an event from being saved.
+
+```yaml
+calendar:
+    realtime:
+        topic: my-app-calendar   # default: ux-calendar; change it on a shared hub
+        private: true            # default: the value of calendar.security.enabled
+```
+
+A private topic requires the hub and the application to share a domain, because
+the subscription is authorized by a cookie. UX Turbo's Mercure element must be
+imported by your `assets/controllers.json`, as its Flex recipe does:
+
+```json
+"@symfony/ux-turbo": {
+    "turbo-core": {
+        "enabled": true,
+        "fetch": "eager",
+        "autoimport": { "@symfony/ux-turbo/dist/mercure_stream_source_element.js": true }
+    }
+}
+```
+
+## Google Calendar, Apple Calendar, Outlook
+
+The bundle exchanges events in the iCalendar format, which all of them speak.
+There is no Google API project or OAuth consent screen to set up; in return,
+each direction is **read-only** for the other side.
+
+```bash
+composer require sabre/vobject symfony/http-client
+```
+
+### Showing an external calendar
+
+```yaml
+# config/packages/calendar.yaml
+calendar:
+    ical:
+        sources:
+            google:
+                url: '%env(GOOGLE_CALENDAR_ICAL_URL)%'
+                color: '#0b8043'
+            holidays:
+                url: 'https://calendar.google.com/calendar/ical/fr.french%%23holiday%%40group.v.calendar.google.com/public/basic.ics'
+        cache_ttl: 900   # seconds
+        timeout: 5       # seconds, before showing the page without it
+```
+
+In Google Calendar, the URL is under *Settings → your calendar → Integrate
+calendar → Secret address in iCal format*. Note that `%` must be doubled when a
+URL is written directly in YAML, but not in an environment variable.
+
+The events, recurring ones included, appear in every view and in the JSON API,
+where they carry `"readOnly": true`, a `source`, and a string `id`. A source
+that fails is skipped and logged, never an error page.
+
+> **Warning.** Everyone who can see your calendar sees these events, with their
+> titles and, through the JSON API, their descriptions. If `calendar.security`
+> is disabled, that means everyone. Think twice before plugging a personal
+> calendar into a public page, and never build a source URL from user input.
+
+The EasyAdmin widget and CRUD only know the events of your own database. If you
+override `_event.html.twig`, handle events without an id: test
+`event.externalReference is defined`, as the bundled template does.
+
+### Subscribing to your calendar
+
+Import the route and set a token:
+
+```yaml
+# config/routes.yaml
+calendar_bundle_ical:
+    resource: '@CalendarBundle/config/routes/ical.yaml'
+```
+
+```yaml
+# config/packages/calendar.yaml
+calendar:
+    ical:
+        feed:
+            token: '%env(CALENDAR_ICAL_TOKEN)%'
+            name: 'Team calendar'
+            past_days: 90
+            future_days: 365
+```
+
+```bash
+php -r "echo bin2hex(random_bytes(32));"   # at least 32 characters are required
+```
+
+The feed is then at `https://example.org{prefix}/feed/{token}.ics`. In Google
+Calendar, add it with *Other calendars → From URL*; the URL must be reachable
+from the internet, and Google refreshes at its own pace, commonly several hours.
+
+> **Warning.** The token is the only protection: calendar services send no
+> credentials, so whoever holds the URL reads every event, whatever
+> `calendar.security` says. It also ends up in your web server's access logs.
+> Change the token to revoke access.
+
+If a firewall rule covers the calendar, let the feed through before it:
+
+```yaml
+# config/packages/security.yaml
+security:
+    access_control:
+        - { path: ^/events/feed/, roles: PUBLIC_ACCESS }
+        - { path: ^/events, roles: ROLE_USER }
+```
+
+Both directions are refused under `calendar.security.private`, which they could
+not honour. External events are not republished in the feed.
 
 ## Custom entity
 
@@ -810,6 +996,7 @@ Useful commands before a PR or a tag:
 
 ```bash
 composer validate --strict
+composer audit
 composer analyse
 composer test
 ```
@@ -821,7 +1008,6 @@ composer test
 - Dark mode and design presets stacked over the current themes
 - Drag and drop to move events
 - Full recurring events (`excludedDates` currently excludes occurrences of a recurrence the bundle does not implement yet)
-- iCal export
 - Event categories
 
 ## Contributing

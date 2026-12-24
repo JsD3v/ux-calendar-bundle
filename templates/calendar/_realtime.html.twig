@@ -1,0 +1,3 @@
+{# Kept apart: turbo_stream_from() only exists in UX Turbo 3.1+, and Twig would
+   refuse to compile a template naming an unknown function. #}
+{{ turbo_stream_from(topic, private: private) }}

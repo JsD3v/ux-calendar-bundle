@@ -7,6 +7,7 @@ use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventFilterInterface
 use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventInterface;
 use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventRangeRepositoryInterface;
 use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventRepositoryInterface;
+use JeanSebastienChristophe\CalendarBundle\Contract\ExternalEventProviderInterface;
 
 /**
  * Builds the calendar view model (month grid, week/day columns) from the
@@ -26,6 +27,8 @@ class CalendarViewBuilder
      * @param array{enabled: string[], default: string} $views
      * @param string|null $timezone the calendar's timezone, used to decide
      *        which day is "today"; null keeps PHP's default
+     * @param ExternalEventProviderInterface|null $externalEvents read-only
+     *        events merged into every view; see calendar.ical.sources
      */
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
@@ -33,6 +36,7 @@ class CalendarViewBuilder
         private readonly array $views = ['enabled' => ['month'], 'default' => 'month'],
         private readonly ?CalendarEventFilterInterface $filter = null,
         ?string $timezone = null,
+        private readonly ?ExternalEventProviderInterface $externalEvents = null,
     ) {
         $this->timezone = new \DateTimeZone($timezone ?? date_default_timezone_get());
     }
@@ -84,7 +88,13 @@ class CalendarViewBuilder
      */
     public function buildMonth(int $year, int $month): array
     {
-        $events = $this->visible($this->eventRepository()->findByMonth($year, $month));
+        $start = new \DateTime(sprintf('%04d-%02d-01 00:00:00', $year, $month));
+        $end = (clone $start)->modify('last day of this month')->setTime(23, 59, 59);
+        $events = $this->withExternalEvents(
+            $this->visible($this->eventRepository()->findByMonth($year, $month)),
+            $start,
+            $end
+        );
 
         return [
             'year' => $year,
@@ -101,7 +111,7 @@ class CalendarViewBuilder
     {
         $start = $this->toDateTime($date)->modify('monday this week')->setTime(0, 0, 0);
         $end = (clone $start)->modify('+6 days')->setTime(23, 59, 59);
-        $events = $this->findEventsBetween($start, $end);
+        $events = $this->withExternalEvents($this->findStoredEventsBetween($start, $end), $start, $end);
 
         return [
             'week_start' => $start,
@@ -118,7 +128,7 @@ class CalendarViewBuilder
     {
         $start = $this->toDateTime($date)->setTime(0, 0, 0);
         $end = (clone $start)->setTime(23, 59, 59);
-        $events = $this->findEventsBetween($start, $end);
+        $events = $this->withExternalEvents($this->findStoredEventsBetween($start, $end), $start, $end);
 
         return [
             'day_columns' => $this->buildDayColumns([clone $start], $events),
@@ -171,7 +181,22 @@ class CalendarViewBuilder
     }
 
     /**
-     * Fetches the events overlapping [start, end].
+     * The event filter does not apply here: external calendars are configured
+     * for the whole application, and private mode refuses them.
+     *
+     * @param CalendarEventInterface[] $events
+     * @return CalendarEventInterface[]
+     */
+    private function withExternalEvents(array $events, \DateTimeInterface $start, \DateTimeInterface $end): array
+    {
+        return $this->externalEvents === null
+            ? $events
+            : [...$events, ...$this->externalEvents->findBetween($start, $end)];
+    }
+
+    /**
+     * Fetches the application's own events overlapping [start, end], without
+     * those of external calendars.
      *
      * Uses findByDateRange() when the repository implements the optional
      * capability, otherwise falls back to findByMonth() for every covered month
@@ -179,7 +204,7 @@ class CalendarViewBuilder
      *
      * @return CalendarEventInterface[]
      */
-    private function findEventsBetween(\DateTimeInterface $start, \DateTimeInterface $end): array
+    public function findStoredEventsBetween(\DateTimeInterface $start, \DateTimeInterface $end): array
     {
         $repository = $this->eventRepository();
 

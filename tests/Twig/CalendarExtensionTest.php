@@ -22,7 +22,7 @@ class CalendarExtensionTest extends TestCase
         $functions = $extension->getFunctions();
 
         $this->assertIsArray($functions);
-        $this->assertCount(4, $functions);
+        $this->assertCount(8, $functions);
 
         $this->assertInstanceOf(TwigFunction::class, $functions[0]);
         $this->assertInstanceOf(TwigFunction::class, $functions[1]);
@@ -195,6 +195,10 @@ class CalendarExtensionTest extends TestCase
         $this->assertStringContainsString('bootstrap@5.3.3/dist/css/bootstrap.min.css', $css);
         $this->assertStringContainsString('bootstrap-icons@1.11.3/font/bootstrap-icons.min.css', $css);
         $this->assertStringContainsString('bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js', $js);
+
+        // Every third-party file must be pinned by its hash.
+        $this->assertSame(2, preg_match_all('/integrity="sha384-[A-Za-z0-9+\/]{64}" crossorigin="anonymous"/', $css));
+        $this->assertSame(1, preg_match_all('/integrity="sha384-[A-Za-z0-9+\/]{64}" crossorigin="anonymous"/', $js));
     }
 
     public function testFrameworkAssetsStayDisabledForTailwindTheme(): void

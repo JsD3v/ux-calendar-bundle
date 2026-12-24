@@ -5,6 +5,90 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - Unreleased
+
+**Upgrade if you use Symfony 8.2 or `calendar.security.private`, or if your
+routes import `routing.controllers`, as Symfony does by default.** The details
+are below.
+
+### Security
+
+- **Private calendars could be readable by every authenticated user.** With
+  `calendar.security.private: true`, the bundle hides an event by comparing its
+  owner to the current user. Two configurations made that comparison impossible
+  or skipped it, and every event was then shown, without any warning:
+  - an `event_class` that does not implement `CalendarEventOwnerInterface`,
+    **including the bundled `Event`, which is the default**;
+  - `calendar.security.owner_only: false`.
+
+  Affected: 1.1.0, 1.1.1, 1.2.0 and 1.2.1. Applications that do not enable
+  `private` are not affected. Both configurations now raise an exception when
+  the container is built.
+- **The JSON API was published without being imported.** The documentation says
+  its routes only exist once `config/routes/api.yaml` is imported. They were in
+  fact also loaded by `resource: routing.controllers`, which the default
+  `config/routes.yaml` of a Symfony application contains. `calendar.security`
+  did apply to them; without it, anyone able to reach
+  `{prefix}/api/events` could read and change events.
+
+  Affected: 1.1.0, 1.1.1, 1.2.0 and 1.2.1. **If you use the API without
+  importing `api.yaml`, import it when upgrading.**
+- The optional Bootstrap CDN files (`assets.include_cdn`, off by default) are
+  now pinned with Subresource Integrity hashes.
+
+### Added
+
+- `calendar.color_scheme`: `light` (default), `dark`, or `auto` to follow the
+  preference of the visitor.
+- `calendar.drag_and_drop`: moves an event to another day, and to another hour
+  in the week and day views. It is offered only on events the user may edit, and
+  the new `POST {prefix}/{id}/move` route checks the same permission.
+- `calendar.realtime`: refreshes every open calendar when an event changes,
+  through Mercure. The message holds no event data. Needs
+  `symfony/mercure-bundle` and `symfony/ux-turbo` 3.1 or higher.
+- A Vue 3 component and a typed client for the JSON API, in `packages/vue`. It is
+  a separate npm package with its own version, not part of the Composer one.
+- `calendar.ical.sources`: shows external iCalendar URLs, such as a Google
+  Calendar secret address, read-only in every view and in the JSON API.
+- `calendar.ical.feed`: publishes the calendar as a token-protected iCalendar
+  URL that Google Calendar, Apple Calendar and Outlook can subscribe to.
+- Both are off by default and need `sabre/vobject`; sources also need
+  `symfony/http-client`. See the README.
+- `ExternalEventProviderInterface`, to plug in another source of read-only
+  events, and `CalendarViewBuilder::findStoredEventsBetween()`.
+- `SECURITY.md`.
+
+### Fixed
+
+- The `refresh()` method of the Stimulus controller did nothing until the user
+  had navigated once. The bundle itself did not call it; your own code may.
+- **The calendar had no JavaScript nor stylesheet on Symfony 8.2**, which moved
+  AssetMapper to its own bundle: ours no longer registered its assets, and an
+  application enabling the controller in `controllers.json` got an error 500.
+  Affected: 0.1.2 to 1.2.1, when used with Symfony 8.2.
+- The client-side form validation displayed its errors but let the form go
+  through, in every version since 0.1.0: `turbo:submit-start` cannot be
+  cancelled. The server-side validation always applied.
+- `{prefix}/week/2025-02-31` displayed another week; impossible dates now
+  return a 404.
+- The dashboard widget lists applied their limit before the event filter, and
+  could be empty for a user who had events.
+
+### Changed
+
+- `doctrine/orm` and `doctrine/doctrine-bundle` now require `^3.0`. The `^2.0`
+  that was announced could never be installed alongside Symfony 8.
+- CI covers PHP 8.5 and the previous majors of UX, EasyAdmin and sabre/vobject,
+  checks for known vulnerabilities, and runs every week.
+
+### Upgrading
+
+- If the container now refuses `calendar.security.private`, your calendar was
+  not private. Implement `CalendarEventOwnerInterface` on your own entity, or
+  disable `private` if a shared calendar is what you want.
+- If you override `_event.html.twig` **and** enable `ical.sources`, handle
+  events without an id. Nothing changes otherwise.
+
 ## [1.2.1] - 2026-08-29
 
 **No runtime change.** `src/` and `composer.json` are byte-identical to 1.2.0;

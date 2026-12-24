@@ -47,6 +47,7 @@
       <trans-unit id="calendar.flash.date_excluded"><source>calendar.flash.date_excluded</source><target>Event removed for this date.</target></trans-unit>
       <trans-unit id="calendar.flash.invalid_date"><source>calendar.flash.invalid_date</source><target>The provided date is invalid, using today's date.</target></trans-unit>
       <trans-unit id="calendar.error.loading"><source>calendar.error.loading</source><target>Loading failed. Please try again.</target></trans-unit>
+      <trans-unit id="calendar.error.move"><source>calendar.error.move</source><target>The event could not be moved.</target></trans-unit>
       <trans-unit id="calendar.error.network"><source>calendar.error.network</source><target>Connection error. Check your network.</target></trans-unit>
     </body>
   </file>

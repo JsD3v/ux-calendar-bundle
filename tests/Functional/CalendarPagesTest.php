@@ -138,4 +138,20 @@ class CalendarPagesTest extends FunctionalTestCase
             'the week view must not fall back to the month grid when it is enabled'
         );
     }
+
+    /**
+     * Light must print nothing at all, so that upgrading changes no page.
+     */
+    #[\PHPUnit\Framework\Attributes\TestWith(['light', null, null])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['dark', 'dark', 'dark'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['auto', 'auto', null])]
+    public function testTheColorSchemeIsAppliedToThePageTheCalendarAndTheModal(string $scheme, ?string $attribute, ?string $bootstrap): void
+    {
+        $crawler = $this->browser(['calendar' => ['color_scheme' => $scheme]])->request('GET', '/events/2025/01');
+
+        foreach (['html', '[data-controller="calendar"]', 'turbo-frame#event-modal'] as $selector) {
+            $this->assertSame($attribute, $crawler->filter($selector)->attr('data-calendar-color-scheme'), $selector);
+            $this->assertSame($bootstrap, $crawler->filter($selector)->attr('data-bs-theme'), $selector);
+        }
+    }
 }

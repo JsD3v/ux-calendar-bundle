@@ -1,0 +1,12 @@
+# Loaded by CalendarExtension when calendar.realtime is enabled.
+services:
+    JeanSebastienChristophe\CalendarBundle\Realtime\CalendarChangePublisher:
+        arguments:
+            $hub: '@Symfony\Component\Mercure\HubInterface'
+            $eventClass: '%calendar.event_class%'
+            $topic: '%calendar.realtime.topic%'
+            $private: '%calendar.realtime.private%'
+            $logger: '@?logger'
+        tags:
+            - { name: doctrine.event_listener, event: onFlush }
+            - { name: doctrine.event_listener, event: postFlush }

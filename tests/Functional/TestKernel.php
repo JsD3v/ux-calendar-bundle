@@ -6,15 +6,20 @@ use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
 use EasyCorp\Bundle\EasyAdminBundle\EasyAdminBundle;
 use JeanSebastienChristophe\CalendarBundle\Admin\EventCrudController;
 use JeanSebastienChristophe\CalendarBundle\CalendarBundle;
+use JeanSebastienChristophe\CalendarBundle\Tests\Functional\Fixtures\RecordingHubClient;
 use JeanSebastienChristophe\CalendarBundle\Tests\Functional\Fixtures\TestDashboardController;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
 use Symfony\Bundle\SecurityBundle\SecurityBundle;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
+use Symfony\Bundle\MercureBundle\MercureBundle;
 use Symfony\Bundle\TwigBundle\TwigBundle;
 use Symfony\UX\StimulusBundle\StimulusBundle;
 use Symfony\UX\Turbo\TurboBundle;
 use Symfony\Component\Config\Loader\LoaderInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Reference;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpKernel\Kernel;
 use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
 use Symfony\Component\Security\Core\User\InMemoryUser;
@@ -41,11 +46,13 @@ class TestKernel extends Kernel
         private readonly array $calendarConfig = [],
         private readonly array $extraBundles = [],
         private readonly bool $withApi = false,
+        private readonly bool $withFeed = false,
+        private readonly ?string $icalBody = null,
         string $environment = 'test',
     ) {
         // A distinct cache dir per configuration: two kernels with different
         // options must not share a compiled container.
-        $this->configHash = substr(md5(serialize([$calendarConfig, $extraBundles, $withApi])), 0, 10);
+        $this->configHash = substr(md5(serialize([$calendarConfig, $extraBundles, $withApi, $withFeed, $icalBody])), 0, 10);
 
         parent::__construct($environment, true);
     }
@@ -140,6 +147,23 @@ class TestKernel extends Kernel
             $container->loadFromExtension('calendar', $this->calendarConfig);
         }
 
+        if (\in_array(MercureBundle::class, $this->extraBundles, true)) {
+            $container->register('test.mercure_client', MockHttpClient::class)
+                ->setFactory([RecordingHubClient::class, 'create']);
+            $container->loadFromExtension('mercure', ['hubs' => ['default' => [
+                'url' => 'http://localhost/.well-known/mercure',
+                'http_client' => 'test.mercure_client',
+                'jwt' => ['secret' => str_repeat('0123456789abcdef', 4), 'publish' => ['*'], 'subscribe' => [], 'claims' => ['iss' => 'http://localhost', 'sub' => 'test', 'client_id' => 'test']],
+            ]]]);
+        }
+
+        // Stands in for the remote calendar server.
+        if ($this->icalBody !== null) {
+            $container->register('test.ical_response', MockResponse::class)->setArguments([$this->icalBody]);
+            $container->register('calendar.ical.http_client', MockHttpClient::class)
+                ->setArguments([[new Reference('test.ical_response')]]);
+        }
+
         // What an application's services.yaml does for its own controllers.
         // EasyAdmin discovers dashboards and CRUD controllers through the tags
         // autoconfiguration applies, so they have to be real services.
@@ -160,6 +184,10 @@ class TestKernel extends Kernel
 
         if ($this->withApi) {
             $routes->import('@CalendarBundle/config/routes/api.yaml');
+        }
+
+        if ($this->withFeed) {
+            $routes->import('@CalendarBundle/config/routes/ical.yaml');
         }
 
         // The EasyAdmin dashboard, only when that bundle is registered.
