@@ -352,6 +352,28 @@ class CalendarExtensionTest extends TestCase
         ];
     }
 
+    /**
+     * A feed has no user and sources have no owner: both would break the
+     * promise private mode makes.
+     */
+    #[\PHPUnit\Framework\Attributes\TestWith([['feed' => ['token' => 'secret']]])]
+    #[\PHPUnit\Framework\Attributes\TestWith([['sources' => ['google' => ['url' => 'https://example.org/a.ics']]]])]
+    public function testICalIsRefusedInPrivateMode(array $ical): void
+    {
+        $this->container->setParameter('kernel.bundles', $this->container->getParameter('kernel.bundles') + [
+            'SecurityBundle' => 'Symfony\\Bundle\\SecurityBundle\\SecurityBundle',
+        ]);
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessageMatches('/cannot be combined with calendar\.security\.private/');
+
+        $this->extension->load([[
+            'event_class' => OwnedEvent::class,
+            'ical' => $ical,
+            'security' => ['enabled' => true, 'private' => true],
+        ]], $this->container);
+    }
+
     public function testTheFilterIsPermissiveByDefault(): void
     {
         $this->extension->load([], $this->container);

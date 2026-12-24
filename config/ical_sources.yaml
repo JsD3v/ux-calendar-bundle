@@ -1,0 +1,25 @@
+# Loaded by CalendarExtension when calendar.ical.sources is not empty.
+services:
+    # A dedicated client, on purpose: the application's http_client logs every
+    # requested URL, and the address of a private calendar is a secret.
+    # Redefine this service to customize it.
+    calendar.ical.http_client:
+        class: Symfony\Contracts\HttpClient\HttpClientInterface
+        factory: ['Symfony\Component\HttpClient\HttpClient', 'create']
+
+    JeanSebastienChristophe\CalendarBundle\ICal\ICalendarParser:
+        arguments:
+            $logger: '@?logger'
+
+    JeanSebastienChristophe\CalendarBundle\ICal\ICalendarEventProvider:
+        arguments:
+            $httpClient: '@calendar.ical.http_client'
+            $cache: '@cache.app'
+            $parser: '@JeanSebastienChristophe\CalendarBundle\ICal\ICalendarParser'
+            $sources: '%calendar.ical.sources%'
+            $cacheTtl: '%calendar.ical.cache_ttl%'
+            $timeout: '%calendar.ical.timeout%'
+            $logger: '@?logger'
+
+    JeanSebastienChristophe\CalendarBundle\Contract\ExternalEventProviderInterface:
+        alias: JeanSebastienChristophe\CalendarBundle\ICal\ICalendarEventProvider

@@ -6,6 +6,7 @@ use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventInterface;
 use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventOwnerInterface;
 use JeanSebastienChristophe\CalendarBundle\Entity\Event;
 use JeanSebastienChristophe\CalendarBundle\Security\CalendarPermissions;
+use Sabre\VObject\Component\VCalendar;
 use Symfony\Component\AssetMapper\AssetMapperInterface;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -13,6 +14,7 @@ use Twig\Extra\Intl\IntlExtension;
 use Symfony\Component\DependencyInjection\Extension\Extension;
 use Symfony\Component\DependencyInjection\Extension\PrependExtensionInterface;
 use Symfony\Component\DependencyInjection\Loader\YamlFileLoader;
+use Symfony\Component\HttpClient\HttpClient;
 
 class CalendarExtension extends Extension implements PrependExtensionInterface
 {
@@ -132,6 +134,13 @@ class CalendarExtension extends Extension implements PrependExtensionInterface
         $container->setParameter('calendar.views', $config['views']);
         $container->setParameter('calendar.features', $config['features']);
         $container->setParameter('calendar.api.csrf', $config['api']['csrf']);
+        $container->setParameter('calendar.ical.feed.token', $config['ical']['feed']['token']);
+        $container->setParameter('calendar.ical.feed.name', $config['ical']['feed']['name']);
+        $container->setParameter('calendar.ical.feed.past_days', $config['ical']['feed']['past_days']);
+        $container->setParameter('calendar.ical.feed.future_days', $config['ical']['feed']['future_days']);
+        $container->setParameter('calendar.ical.sources', $config['ical']['sources']);
+        $container->setParameter('calendar.ical.cache_ttl', $config['ical']['cache_ttl']);
+        $container->setParameter('calendar.ical.timeout', $config['ical']['timeout']);
         $container->setParameter('calendar.security.enabled', $config['security']['enabled']);
         $container->setParameter('calendar.security.admin_role', $config['security']['admin_role']);
         $container->setParameter('calendar.security.owner_only', $config['security']['owner_only']);
@@ -146,6 +155,7 @@ class CalendarExtension extends Extension implements PrependExtensionInterface
         $loader->load('services.yaml');
 
         $this->registerIntlExtensionIfNeeded($container);
+        $this->configureICal($config, $container, $loader);
 
         if ($config['security']['enabled']) {
             $this->assertSecurityBundleIsAvailable($container);
@@ -196,6 +206,46 @@ class CalendarExtension extends Extension implements PrependExtensionInterface
 
         $container->register(IntlExtension::class, IntlExtension::class)
             ->addTag('twig.extension');
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     */
+    private function configureICal(array $config, ContainerBuilder $container, YamlFileLoader $loader): void
+    {
+        $hasFeed = $config['ical']['feed']['token'] !== null;
+        $hasSources = $config['ical']['sources'] !== [];
+
+        if (!$hasFeed && !$hasSources) {
+            return;
+        }
+
+        // The feed is read by a server that has no user, and sources belong to
+        // the application as a whole: neither can honour a per-user calendar.
+        if ($config['security']['private']) {
+            throw new \LogicException(
+                'calendar.ical cannot be combined with calendar.security.private: the feed would publish '
+                . 'every user\'s events under one URL, and external calendars would be shown to every user.'
+            );
+        }
+
+        if (!class_exists(VCalendar::class)) {
+            throw new \LogicException(
+                "calendar.ical requires sabre/vobject.\nInstall it with: composer require sabre/vobject"
+            );
+        }
+
+        if (!$hasSources) {
+            return;
+        }
+
+        if (!class_exists(HttpClient::class)) {
+            throw new \LogicException(
+                "calendar.ical.sources requires the Symfony HTTP client.\nInstall it with: composer require symfony/http-client"
+            );
+        }
+
+        $loader->load('ical_sources.yaml');
     }
 
     /**

@@ -1,3 +1,22 @@
+{% if event.externalReference is defined %}
+{# Read from an external calendar: no id in our database, nothing to edit. #}
+<div class="calendar-event-wrapper calendar-event-external" data-event-source="{{ event.source }}">
+    <div class="calendar-event"
+         style="background-color: {{ event.color }}; border-left-color: {{ event.color }}; cursor: default;"
+         title="{{ event.title }} ({{ event.source }})">
+        <div class="calendar-event-content">
+            <div class="calendar-event-title">{{ event.title }}</div>
+            <div class="calendar-event-time">
+                {%- if event.allDay -%}
+                    {{ 'calendar.event.all_day'|trans({}, 'calendar') }}
+                {%- else -%}
+                    {{ event.startDate|date('H:i') }} - {{ event.endDate|date('H:i') }}
+                {%- endif -%}
+            </div>
+        </div>
+    </div>
+</div>
+{% else %}
 <div class="calendar-event-wrapper" data-event-id="{{ event.id }}" data-event-date="{{ currentDate|date('Y-m-d') }}">
     <a href="{{ path('calendar_event_edit', {id: event.id, view: current_view|default('month')}) }}"
        class="calendar-event"
@@ -31,3 +50,4 @@
         </form>
     {% endif %}
 </div>
+{% endif %}
