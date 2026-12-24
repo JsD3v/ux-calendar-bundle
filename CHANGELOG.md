@@ -53,7 +53,7 @@ are below.
 - **The calendar had no JavaScript nor stylesheet on Symfony 8.2**, which moved
   AssetMapper to its own bundle: ours no longer registered its assets, and an
   application enabling the controller in `controllers.json` got an error 500.
-  Every version up to 1.2.1 is affected when used with Symfony 8.2.
+  Affected: 0.1.2 to 1.2.1, when used with Symfony 8.2.
 - The client-side form validation displayed its errors but let the form go
   through, in every version since 0.1.0: `turbo:submit-start` cannot be
   cancelled. The server-side validation always applied.
