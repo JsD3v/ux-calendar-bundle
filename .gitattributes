@@ -1,0 +1,2 @@
+# Published to npm on its own: keep it out of the Composer package.
+/packages export-ignore
