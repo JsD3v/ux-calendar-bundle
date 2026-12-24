@@ -9,6 +9,12 @@ use Twig\TwigFunction;
 
 class CalendarExtension extends AbstractExtension
 {
+    // Subresource Integrity hashes of the pinned CDN files, computed from the
+    // npm tarballs. Changing a version means recomputing its hash.
+    private const BOOTSTRAP_CSS_SRI = 'sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH';
+    private const BOOTSTRAP_JS_SRI = 'sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz';
+    private const BOOTSTRAP_ICONS_SRI = 'sha384-XGjxtQfXaH2tnPFa9x+ruJTuLE3Aa6LhHSWRr1XeTyhezb4abCG4ccI5AkVDxqC+';
+
     public function __construct(
         private readonly ThemeDetector $themeDetector,
         private readonly string $configuredTheme = 'bootstrap',
@@ -77,8 +83,8 @@ class CalendarExtension extends AbstractExtension
         }
 
         return implode("\n", [
-            '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">',
-            '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">',
+            '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" integrity="' . self::BOOTSTRAP_CSS_SRI . '" crossorigin="anonymous">',
+            '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" integrity="' . self::BOOTSTRAP_ICONS_SRI . '" crossorigin="anonymous">',
         ]);
     }
 
@@ -88,7 +94,7 @@ class CalendarExtension extends AbstractExtension
             return '';
         }
 
-        return '<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>';
+        return '<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="' . self::BOOTSTRAP_JS_SRI . '" crossorigin="anonymous" defer></script>';
     }
 
     private function shouldIncludeBootstrapCdnAssets(): bool

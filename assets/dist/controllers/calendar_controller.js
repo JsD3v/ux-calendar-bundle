@@ -45,12 +45,16 @@ export default class extends Controller {
     }
 
     /**
-     * Bind form validation to intercept Turbo submissions
+     * Bind form validation to the native submit event.
+     *
+     * turbo:submit-start cannot be cancelled: by then Turbo is already sending
+     * the form. The capture phase runs before Turbo's own submit listener,
+     * which leaves an event alone once it is defaultPrevented.
      */
     bindFormValidation() {
         // Store bound handler for later cleanup
         this.validateFormHandler = this.validateForm.bind(this);
-        document.addEventListener('turbo:submit-start', this.validateFormHandler);
+        document.addEventListener('submit', this.validateFormHandler, true);
     }
 
     /**
@@ -58,7 +62,7 @@ export default class extends Controller {
      */
     unbindFormValidation() {
         if (this.validateFormHandler) {
-            document.removeEventListener('turbo:submit-start', this.validateFormHandler);
+            document.removeEventListener('submit', this.validateFormHandler, true);
             this.validateFormHandler = null;
         }
     }
@@ -76,6 +80,7 @@ export default class extends Controller {
 
         if (errors.length > 0) {
             event.preventDefault();
+            event.stopPropagation();
             this.showValidationErrors(form, errors);
         } else {
             this.clearValidationErrors(form);
@@ -214,10 +219,11 @@ export default class extends Controller {
         alert.className = `alert alert-${type} alert-dismissible fade show`;
         alert.setAttribute('role', 'alert');
         alert.innerHTML = `
-            ${message}
+            <span></span>
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         `;
 
+        alert.querySelector('span').textContent = message;
         flashContainer.appendChild(alert);
 
         // Auto-remove after 5 seconds
@@ -275,12 +281,13 @@ export default class extends Controller {
             <div class="d-flex">
                 <div class="toast-body d-flex align-items-center">
                     ${toastIcon}
-                    <span>${message}</span>
+                    <span data-toast-message></span>
                 </div>
                 <button type="button" class="btn-close ${type === 'warning' || type === 'loading' ? '' : 'btn-close-white'} me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
             </div>
         `;
 
+        toast.querySelector('[data-toast-message]').textContent = message;
         toastContainer.appendChild(toast);
 
         if (!window.bootstrap || !window.bootstrap.Toast) {

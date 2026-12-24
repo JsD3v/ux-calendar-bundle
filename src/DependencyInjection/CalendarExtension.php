@@ -3,6 +3,7 @@
 namespace JeanSebastienChristophe\CalendarBundle\DependencyInjection;
 
 use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventInterface;
+use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventOwnerInterface;
 use JeanSebastienChristophe\CalendarBundle\Entity\Event;
 use JeanSebastienChristophe\CalendarBundle\Security\CalendarPermissions;
 use Symfony\Component\AssetMapper\AssetMapperInterface;
@@ -151,6 +152,7 @@ class CalendarExtension extends Extension implements PrependExtensionInterface
             $loader->load('security.yaml');
 
             if ($config['security']['private']) {
+                $this->assertPrivateModeIsEffective($config['event_class'], $config['security']['owner_only']);
                 $loader->load('security_private.yaml');
             }
         } elseif ($config['security']['private']) {
@@ -232,6 +234,32 @@ class CalendarExtension extends Extension implements PrependExtensionInterface
             "Install it with: composer require symfony/security-bundle\n" .
             "Or set calendar.security.enabled to false to keep the calendar unauthorized."
         );
+    }
+
+    /**
+     * Private mode hides an event by asking who owns it. When the entity has no
+     * owner, or when ownership is not checked, the voter grants VIEW to every
+     * authenticated user: the setting would then promise a per-user calendar
+     * while showing everyone's events. Fail loudly instead.
+     */
+    private function assertPrivateModeIsEffective(string $eventClass, bool $ownerOnly): void
+    {
+        if (!$ownerOnly) {
+            throw new \LogicException(
+                "calendar.security.private requires calendar.security.owner_only to be true.\n" .
+                "With owner_only disabled, ownership is not checked and every user would see every event."
+            );
+        }
+
+        if (!is_subclass_of($eventClass, CalendarEventOwnerInterface::class)) {
+            throw new \LogicException(sprintf(
+                "calendar.security.private requires an event class with an owner, but \"%s\" does not implement \"%s\".\n" .
+                "Without an owner, every user would see every event. Implement the interface on your own entity and set calendar.event_class.\n" .
+                "To filter on something other than ownership, leave private disabled and alias CalendarEventFilterInterface to your own filter.",
+                $eventClass,
+                CalendarEventOwnerInterface::class
+            ));
+        }
     }
 
     /**

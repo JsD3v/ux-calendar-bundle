@@ -62,6 +62,19 @@ class CalendarWriteTest extends FunctionalTestCase
     }
 
     /**
+     * createFromFormat() turns February 31st into March 3rd without a word.
+     */
+    public function testAnImpossibleDateIsNotFound(): void
+    {
+        $client = $this->browser();
+
+        foreach (['/events/week/2025-02-31', '/events/day/2025-13-45'] as $url) {
+            $client->request('GET', $url);
+            $this->assertResponseStatusCodeSame(404, $url);
+        }
+    }
+
+    /**
      * @param array<string, string> $values
      * @return array<string, string>
      */

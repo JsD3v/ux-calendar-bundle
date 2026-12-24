@@ -13,6 +13,7 @@ use JeanSebastienChristophe\CalendarBundle\Security\CalendarEventVoter;
 use JeanSebastienChristophe\CalendarBundle\Security\VoterEventFilter;
 use JeanSebastienChristophe\CalendarBundle\Security\EventAccessChecker;
 use JeanSebastienChristophe\CalendarBundle\Service\CalendarViewBuilder;
+use JeanSebastienChristophe\CalendarBundle\Tests\Fixtures\OwnedEvent;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\AssetMapper\AssetMapperInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -125,7 +126,7 @@ class ContainerCompilationTest extends TestCase
     public function testTheContainerCompilesInPrivateMode(): void
     {
         ['definitions' => $definitions] = $this->compile(
-            ['security' => ['enabled' => true, 'private' => true]],
+            ['event_class' => OwnedEvent::class, 'security' => ['enabled' => true, 'private' => true]],
             withSecurityBundle: true
         );
 

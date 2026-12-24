@@ -190,11 +190,7 @@ class CalendarController extends AbstractController
         }
 
         // Valider et parser la date
-        try {
-            $dateToExclude = new \DateTime($date);
-        } catch (\Exception $e) {
-            throw $this->createNotFoundException('calendar.error.invalid_date');
-        }
+        $dateToExclude = $this->parseDate($date);
 
         // Exclure la date
         $event->excludeDate($dateToExclude);
@@ -299,7 +295,9 @@ class CalendarController extends AbstractController
         // "!" resets the time part to 00:00:00.
         $parsed = \DateTime::createFromFormat('!Y-m-d', $date);
 
-        if ($parsed === false) {
+        // createFromFormat rolls 2025-02-31 over to March; compare back to
+        // reject a date that silently became another one.
+        if ($parsed === false || $parsed->format('Y-m-d') !== $date) {
             throw $this->createNotFoundException('Date invalide');
         }
 

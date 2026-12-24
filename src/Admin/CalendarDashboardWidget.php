@@ -6,6 +6,8 @@ use JeanSebastienChristophe\CalendarBundle\Contract\CalendarEventFilterInterface
 use JeanSebastienChristophe\CalendarBundle\Repository\EventRepository;
 use JeanSebastienChristophe\CalendarBundle\Security\CalendarPermissions;
 use JeanSebastienChristophe\CalendarBundle\Security\EventAccessChecker;
+use JeanSebastienChristophe\CalendarBundle\Security\PermissiveEventFilter;
+use Doctrine\ORM\QueryBuilder;
 use Symfony\UX\Chartjs\Builder\ChartBuilderInterface;
 use Symfony\UX\Chartjs\Model\Chart;
 
@@ -24,6 +26,9 @@ use Symfony\UX\Chartjs\Model\Chart;
  */
 class CalendarDashboardWidget
 {
+    private const FILTER_BATCH_SIZE = 100;
+    private const FILTER_MAX_BATCHES = 10;
+
     public function __construct(
         private readonly EventRepository $eventRepository,
         private readonly ?ChartBuilderInterface $chartBuilder = null,
@@ -91,13 +96,11 @@ class CalendarDashboardWidget
             return [];
         }
 
-        return $this->visible($this->eventRepository->createQueryBuilder('e')
+        return $this->firstVisible($this->eventRepository->createQueryBuilder('e')
             ->where('e.startDate >= :now')
             ->setParameter('now', new \DateTime())
             ->orderBy('e.startDate', 'ASC')
-            ->setMaxResults($limit)
-            ->getQuery()
-            ->getResult());
+            ->addOrderBy('e.id', 'ASC'), $limit);
     }
 
     /**
@@ -109,11 +112,50 @@ class CalendarDashboardWidget
             return [];
         }
 
-        return $this->visible($this->eventRepository->createQueryBuilder('e')
+        return $this->firstVisible($this->eventRepository->createQueryBuilder('e')
             ->orderBy('e.createdAt', 'DESC')
-            ->setMaxResults($limit)
-            ->getQuery()
-            ->getResult());
+            ->addOrderBy('e.id', 'DESC'), $limit);
+    }
+
+    /**
+     * The first $limit events the user may see.
+     *
+     * Limiting in SQL and filtering afterwards would return an empty list to a
+     * user whose events come after someone else's. Read further batches until
+     * the limit is reached, bounded so that a user who can see nothing does not
+     * cause the whole table to be loaded.
+     *
+     * @return mixed[]
+     */
+    private function firstVisible(QueryBuilder $query, int $limit): array
+    {
+        if ($limit < 1) {
+            return [];
+        }
+
+        $found = [];
+        $batchSize = max($limit, self::FILTER_BATCH_SIZE);
+
+        // Without a filter the first rows are the right ones.
+        if ($this->filter === null || $this->filter instanceof PermissiveEventFilter) {
+            $batchSize = $limit;
+        }
+
+        for ($batch = 0; $batch < self::FILTER_MAX_BATCHES; $batch++) {
+            $rows = $query
+                ->setFirstResult($batch * $batchSize)
+                ->setMaxResults($batchSize)
+                ->getQuery()
+                ->getResult();
+
+            $found = [...$found, ...$this->visible($rows)];
+
+            if (\count($found) >= $limit || \count($rows) < $batchSize) {
+                break;
+            }
+        }
+
+        return \array_slice($found, 0, $limit);
     }
 
     /**
